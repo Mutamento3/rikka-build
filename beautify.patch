@@ -3090,7 +3090,7 @@ index 45c3d83..1bd85a2 100644
              }
          }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ExtensionContent.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ExtensionContent.kt
-index 15d793d..1b90f93 100644
+index 15d793d..c5b2910 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ExtensionContent.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ExtensionContent.kt
 @@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.ai
@@ -3112,7 +3112,7 @@ index 15d793d..1b90f93 100644
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.graphics.Color
-@@ -25,12 +30,16 @@ import androidx.compose.ui.unit.dp
+@@ -25,12 +30,15 @@ import androidx.compose.ui.unit.dp
  import com.composables.icons.lucide.ExternalLink
  import com.composables.icons.lucide.Lucide
  import me.rerere.hugeicons.HugeIcons
@@ -3124,12 +3124,11 @@ index 15d793d..1b90f93 100644
  import me.rerere.rikkahub.data.model.Lorebook
  import me.rerere.rikkahub.data.model.PromptInjection
  import me.rerere.rikkahub.data.model.QuickMessage
-+import me.rerere.rikkahub.ui.components.ui.FolderRow
 +import me.rerere.rikkahub.ui.components.ui.buildFolderRows
  
  @Composable
  fun ModeInjectionsContent(
-@@ -38,25 +47,71 @@ fun ModeInjectionsContent(
+@@ -38,25 +46,71 @@ fun ModeInjectionsContent(
      selectedIds: Set<kotlin.uuid.Uuid>,
      onToggle: (kotlin.uuid.Uuid, Boolean) -> Unit,
      modifier: Modifier = Modifier,
@@ -3213,7 +3212,7 @@ index 15d793d..1b90f93 100644
          }
          if (onManage != null) {
              item {
-@@ -72,34 +127,79 @@ fun LorebooksContent(
+@@ -72,34 +126,79 @@ fun LorebooksContent(
      selectedIds: Set<kotlin.uuid.Uuid>,
      onToggle: (kotlin.uuid.Uuid, Boolean) -> Unit,
      modifier: Modifier = Modifier,
@@ -3313,7 +3312,7 @@ index 15d793d..1b90f93 100644
          }
          if (onManage != null) {
              item {
-@@ -234,3 +334,49 @@ fun ExtensionEmptyState(
+@@ -234,3 +333,49 @@ fun ExtensionEmptyState(
          }
      }
  }
@@ -8074,7 +8073,7 @@ index 86fcdcf..150eff6 100644
              .clip(CircleShape)
              .combinedClickable(
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
-index 6f7f137..2dfc8a1 100644
+index 6f7f137..37d6739 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 @@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
@@ -8182,19 +8181,40 @@ index 6f7f137..2dfc8a1 100644
                      }
                  }
              }
-@@ -673,9 +679,20 @@ private fun ChatListPreview(
+@@ -603,6 +609,9 @@ private fun ChatListPreview(
+     onJumpToMessage: (Int) -> Unit
+ ) {
+     var searchQuery by remember { mutableStateOf("") }
++    // 提到列表外面读一次：以前是在每个 item 里读 LocalSettings，
++    // 175 条消息 = 175 次订阅，滚动时全是白做的重组
++    val recallDisplaySetting = LocalSettings.current.displaySetting
+ 
+     // 过滤消息，同时保留原始 index 避免后续 O(n) indexOf 查找
+     val filteredMessages = remember(conversation.messageNodes, searchQuery) {
+@@ -617,8 +626,9 @@ private fun ChatListPreview(
+     Column(
+         modifier = Modifier
+             .padding(top = innerPadding.calculateTopPadding())
+-            .fillMaxSize()
+-            .hazeSource(state = hazeState),
++            .fillMaxSize(),
++        // 这一页不再做 haze 源：回顾列表只是文字预览，不需要毛玻璃，
++        // 而整页做模糊源会让快速滚动时每帧重算模糊，卡得很明显
+     ) {
+         // 搜索框
+         OutlinedTextField(
+@@ -673,9 +683,19 @@ private fun ChatListPreview(
                          ),
                      horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                  ) {
 +                    // 回顾列表的底色：专用色 > 气泡色 > 主题默认，三级回退
-+                    val settingsForRecall = LocalSettings.current.displaySetting
 +                    val recallColor = if (isUser) {
-+                        settingsForRecall.recallUserColor?.let { Color(it) }
-+                            ?: settingsForRecall.userBubbleColor?.let { Color(it) }
++                        recallDisplaySetting.recallUserColor?.let { Color(it) }
++                            ?: recallDisplaySetting.userBubbleColor?.let { Color(it) }
 +                            ?: MaterialTheme.colorScheme.primaryContainer
 +                    } else {
-+                        settingsForRecall.recallAssistantColor?.let { Color(it) }
-+                            ?: settingsForRecall.assistantBubbleColor?.let { Color(it) }
++                        recallDisplaySetting.recallAssistantColor?.let { Color(it) }
++                            ?: recallDisplaySetting.assistantBubbleColor?.let { Color(it) }
 +                            ?: MaterialTheme.colorScheme.secondaryContainer
 +                    }
                      Surface(
@@ -8916,7 +8936,7 @@ index 370fcc5..2901a13 100644
          Color.Transparent
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
-index 9606588..f37530a 100644
+index 9606588..034b14b 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
 @@ -1,8 +1,12 @@
@@ -8965,15 +8985,7 @@ index 9606588..f37530a 100644
  import androidx.compose.ui.graphics.graphicsLayer
  import androidx.compose.ui.input.nestedscroll.nestedScroll
  import androidx.compose.ui.res.stringResource
-@@ -81,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
- import androidx.compose.ui.unit.dp
- import androidx.lifecycle.compose.collectAsStateWithLifecycle
- import kotlinx.coroutines.launch
-+import kotlinx.coroutines.delay
- import me.rerere.ai.core.MessageRole
- import me.rerere.rikkahub.R
- import me.rerere.rikkahub.data.export.LorebookSerializer
-@@ -152,12 +162,20 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
+@@ -152,12 +161,20 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
              when (page) {
                  0 -> ModeInjectionTab(
                      modeInjections = settings.modeInjections,
@@ -8996,7 +9008,7 @@ index 9606588..f37530a 100644
                  )
              }
          }
-@@ -167,24 +185,77 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
+@@ -167,24 +184,77 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
  @Composable
  private fun ModeInjectionTab(
      modeInjections: List<PromptInjection.ModeInjection>,
@@ -9082,7 +9094,7 @@ index 9606588..f37530a 100644
          }
      }
      val importSuccessMsg = stringResource(R.string.export_import_success)
-@@ -233,25 +304,82 @@ private fun ModeInjectionTab(
+@@ -233,25 +303,82 @@ private fun ModeInjectionTab(
                      }
                  }
              } else {
@@ -9182,7 +9194,7 @@ index 9606588..f37530a 100644
                  }
              }
          }
-@@ -294,6 +422,45 @@ private fun ModeInjectionTab(
+@@ -294,6 +421,45 @@ private fun ModeInjectionTab(
              )
          }
      }
@@ -9228,7 +9240,7 @@ index 9606588..f37530a 100644
  }
  
  @Composable
-@@ -441,6 +608,15 @@ private fun ModeInjectionEditSheet(
+@@ -441,6 +607,15 @@ private fun ModeInjectionEditSheet(
                      modifier = Modifier.fillMaxWidth()
                  )
  
@@ -9244,7 +9256,7 @@ index 9606588..f37530a 100644
                  FormItem(
                      label = { Text(stringResource(R.string.prompt_page_enabled)) },
                      tail = {
-@@ -579,24 +755,70 @@ private fun getRoleLabel(role: MessageRole): String = when (role) {
+@@ -579,24 +754,70 @@ private fun getRoleLabel(role: MessageRole): String = when (role) {
  @Composable
  private fun LorebookTab(
      lorebooks: List<Lorebook>,
@@ -9323,7 +9335,7 @@ index 9606588..f37530a 100644
          }
      }
      val importSuccessMsg = stringResource(R.string.export_import_success)
-@@ -645,25 +867,81 @@ private fun LorebookTab(
+@@ -645,25 +866,81 @@ private fun LorebookTab(
                      }
                  }
              } else {
@@ -9422,7 +9434,7 @@ index 9606588..f37530a 100644
                  }
              }
          }
-@@ -706,6 +984,45 @@ private fun LorebookTab(
+@@ -706,6 +983,45 @@ private fun LorebookTab(
              )
          }
      }
@@ -9468,7 +9480,7 @@ index 9606588..f37530a 100644
  }
  
  @Composable
-@@ -872,6 +1189,15 @@ private fun LorebookEditSheet(
+@@ -872,6 +1188,15 @@ private fun LorebookEditSheet(
                      modifier = Modifier.fillMaxWidth()
                  )
  
@@ -9484,7 +9496,7 @@ index 9606588..f37530a 100644
                  OutlinedTextField(
                      value = book.description,
                      onValueChange = { onEdit(book.copy(description = it)) },
-@@ -1192,3 +1518,124 @@ private fun RegexInjectionEditDialog(
+@@ -1192,3 +1517,124 @@ private fun RegexInjectionEditDialog(
          }
      )
  }
