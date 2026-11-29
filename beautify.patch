@@ -2379,7 +2379,7 @@ index 22abacc..48e1c54 100644
                  "target_tokens" to targetTokens.toString(),
                  "additional_context" to if (additionalPrompt.isNotBlank()) {
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ChatInput.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ChatInput.kt
-index 45c3d83..1bd85a2 100644
+index 45c3d83..e7a3f98 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ChatInput.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/ai/ChatInput.kt
 @@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
@@ -2471,7 +2471,7 @@ index 45c3d83..1bd85a2 100644
      }
  
      val keyboardController = LocalSoftwareKeyboardController.current
-@@ -217,6 +255,18 @@ fun ChatInput(
+@@ -217,11 +255,30 @@ fun ChatInput(
          }
      }
  
@@ -2490,7 +2490,19 @@ index 45c3d83..1bd85a2 100644
      Surface(
          color = Color.Transparent,
      ) {
-@@ -240,167 +290,234 @@ fun ChatInput(
++        // navigationBarsPadding 那块是「系统导航栏留白」，天然透明 ——
++        // 下面是什么就透什么，列表滚到那儿就会看见字。
++        // 这里给它垫一层聊天背景色（设了背景色就用它，否则跟随主题背景），
++        // 只垫这一条，不影响输入框本身的半透明 / 毛玻璃
++        val navBarFill = settings.displaySetting.chatBackgroundColor?.let { Color(it) }
++            ?: MaterialTheme.colorScheme.background
+         Column(
+             modifier = modifier
++                .background(navBarFill)
+                 .imePadding()
+                 .navigationBarsPadding()
+                 .padding(horizontal = 8.dp)
+@@ -240,167 +297,234 @@ fun ChatInput(
                      .fillMaxWidth()
                      .clip(containerShape)
                      .then(
@@ -2860,7 +2872,7 @@ index 45c3d83..1bd85a2 100644
                  }
              }
  
-@@ -484,6 +601,12 @@ private fun TextInputRow(
+@@ -484,6 +608,12 @@ private fun TextInputRow(
      state: ChatInputState,
      completionProviders: List<ChatCompletionProvider>,
      onSendMessage: () -> Unit,
@@ -2873,7 +2885,7 @@ index 45c3d83..1bd85a2 100644
  ) {
      val settings = LocalSettings.current
      val filesManager: FilesManager = koinInject()
-@@ -607,10 +730,29 @@ private fun TextInputRow(
+@@ -607,10 +737,29 @@ private fun TextInputRow(
              )
          }
  
@@ -2903,7 +2915,7 @@ index 45c3d83..1bd85a2 100644
                  .testTag("chat_input")
                  .contentReceiver(receiveContentListener)
                  .onFocusChanged {
-@@ -618,7 +760,16 @@ private fun TextInputRow(
+@@ -618,7 +767,16 @@ private fun TextInputRow(
                  },
              shape = MaterialTheme.shapes.largeIncreased,
              placeholder = {
@@ -2921,7 +2933,7 @@ index 45c3d83..1bd85a2 100644
              },
              lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 5),
              keyboardOptions = KeyboardOptions(
-@@ -658,7 +809,15 @@ private fun TextInputRow(
+@@ -658,7 +816,15 @@ private fun TextInputRow(
              } else null,
          )
          if (isFullScreen) {
@@ -2938,7 +2950,7 @@ index 45c3d83..1bd85a2 100644
                  isFullScreen = false
              }
          }
-@@ -796,8 +955,48 @@ private fun QuickMessageButton(
+@@ -796,8 +962,48 @@ private fun QuickMessageButton(
  
  @Composable
  private fun FullScreenEditor(
@@ -2988,7 +3000,7 @@ index 45c3d83..1bd85a2 100644
      BasicAlertDialog(
          onDismissRequest = {
              onDone()
-@@ -819,40 +1018,70 @@ private fun FullScreenEditor(
+@@ -819,40 +1025,70 @@ private fun FullScreenEditor(
                      .fillMaxHeight(0.9f),
                  shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
              ) {
