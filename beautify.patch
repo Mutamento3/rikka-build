@@ -4722,7 +4722,7 @@ index b66320e..58ab1e3 100644
 +    )
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
-index 3d21e9f..2f49fbb 100644
+index 3d21e9f..47ab8e7 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 @@ -39,6 +39,7 @@ import androidx.compose.material3.Text
@@ -4950,7 +4950,7 @@ index 3d21e9f..2f49fbb 100644
  @Composable
  private fun Paragraph(
      node: ASTNode,
-@@ -790,17 +904,39 @@ private fun Paragraph(
+@@ -790,18 +904,57 @@ private fun Paragraph(
          node.findChildOfTypeRecursive(GFMElementTypes.INLINE_MATH) != null
      }
      val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
@@ -4990,9 +4990,27 @@ index 3d21e9f..2f49fbb 100644
 +        // 每条消息只切一次引号（key 含 content / 开关 / 颜色），不在组合期反复扫描
 +        val annotatedString = remember(content, enableLatexRendering, latexColorArgb, quoteStyle) {
              buildAnnotatedString {
++                // 整段都是纯文字时，先拼成一整句再处理引号。
++                // 底层 Markdown 解析器会把非中文（韩文、日文等）的一句话切成好几个 TEXT 片段，
++                // 逐片处理的话开引号在 A 片、闭引号在 C 片，永远配不上，整段就不上色了。
++                if (quoteStyle != null && node.isPlainTextParagraph()) {
++                    val merged = buildString {
++                        node.children.fastForEach { child ->
++                            // 跟逐节点渲染时一样处理：先按需 trim，再把软换行统一成 \n
++                            append(
++                                child.getTextInNode(content).let {
++                                    if (trim) it.trim() else it
++                                }.replace(BREAK_LINE_REGEX, "\n")
++                            )
++                        }
++                    }
++                    appendQuotedText(text = merged, quoteStyle = quoteStyle)
++                    return@buildAnnotatedString
++                }
                  node.children.fastForEach { child ->
                      appendMarkdownNodeContent(
-@@ -814,18 +950,51 @@ private fun Paragraph(
+                         node = child,
+@@ -814,18 +967,51 @@ private fun Paragraph(
                          trim = trim,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5046,7 +5064,7 @@ index 3d21e9f..2f49fbb 100644
              )
          )
      }
-@@ -999,6 +1168,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -999,6 +1185,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
      enableLatexRendering: Boolean = true,
      latexColorArgb: Int = 0,
      onClickCitation: (String) -> Unit = {},
@@ -5055,7 +5073,7 @@ index 3d21e9f..2f49fbb 100644
  ) {
      when {
          node.type == MarkdownTokenTypes.BLOCK_QUOTE -> {}
-@@ -1020,9 +1191,9 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1020,9 +1208,9 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      it
                  }.replace(BREAK_LINE_REGEX, "\n")
              }
@@ -5068,7 +5086,7 @@ index 3d21e9f..2f49fbb 100644
          }
  
          node.type == MarkdownElementTypes.EMPH -> {
-@@ -1037,7 +1208,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1037,7 +1225,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5078,7 +5096,7 @@ index 3d21e9f..2f49fbb 100644
                      )
                  }
              }
-@@ -1055,7 +1227,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1055,7 +1244,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5088,7 +5106,7 @@ index 3d21e9f..2f49fbb 100644
                      )
                  }
              }
-@@ -1073,7 +1246,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1073,7 +1263,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5098,7 +5116,7 @@ index 3d21e9f..2f49fbb 100644
                      )
                  }
              }
-@@ -1240,7 +1414,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1240,7 +1431,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      style = style,
                      enableLatexRendering = enableLatexRendering,
                      latexColorArgb = latexColorArgb,
@@ -5108,6 +5126,21 @@ index 3d21e9f..2f49fbb 100644
                  )
              }
          }
+@@ -1316,3 +1508,14 @@ private fun List<ASTNode>.trim(type: IElementType, size: Int): List<ASTNode> {
+     }
+     return this.subList(start, end)
+ }
++
++/**
++ * 这个段落是不是「纯文字」：子节点只有文本和空白。
++ *
++ * 是的话就可以整段合并后统一处理（尤其引号配对）；
++ * 只要有粗体 / 链接 / 公式这类带样式的子节点，就还走原来的逐个追加，免得丢样式。
++ */
++private fun ASTNode.isPlainTextParagraph(): Boolean =
++    children.isNotEmpty() && children.all { child ->
++        child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE
++    }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt
 index a316327..35a40f9 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt
