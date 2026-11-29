@@ -8936,7 +8936,7 @@ index 370fcc5..2901a13 100644
          Color.Transparent
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
-index 9606588..034b14b 100644
+index 9606588..c6f2cd7 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
 @@ -1,8 +1,12 @@
@@ -8985,7 +8985,15 @@ index 9606588..034b14b 100644
  import androidx.compose.ui.graphics.graphicsLayer
  import androidx.compose.ui.input.nestedscroll.nestedScroll
  import androidx.compose.ui.res.stringResource
-@@ -152,12 +161,20 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
+@@ -80,6 +89,7 @@ import androidx.compose.ui.text.input.KeyboardType
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.launch
+ import me.rerere.ai.core.MessageRole
+ import me.rerere.rikkahub.R
+@@ -152,12 +162,20 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
              when (page) {
                  0 -> ModeInjectionTab(
                      modeInjections = settings.modeInjections,
@@ -9008,7 +9016,7 @@ index 9606588..034b14b 100644
                  )
              }
          }
-@@ -167,24 +184,77 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
+@@ -167,24 +185,81 @@ fun PromptPage(vm: PromptVM = koinViewModel()) {
  @Composable
  private fun ModeInjectionTab(
      modeInjections: List<PromptInjection.ModeInjection>,
@@ -9021,11 +9029,15 @@ index 9606588..034b14b 100644
      val lazyListState = rememberLazyListState()
 +    // 记住滚到哪儿了：离开页面再进来，还停在原来那段
 +    LaunchedEffect(Unit) {
-+        if (PromptScrollMemo.modeIndex > 0 || PromptScrollMemo.modeOffset > 0) {
-+            lazyListState.scrollToItem(
-+                PromptScrollMemo.modeIndex,
-+                PromptScrollMemo.modeOffset,
-+            )
++        // 第一个标签页一进来就执行这里，但那时列表还没渲染出来，
++        // 直接 scrollToItem 会跳空、停在顶部（世界书是切过去才恢复，所以它成功）。
++        // 等列表真的把条目录进来再跳。
++        val savedIndex = PromptScrollMemo.modeIndex
++        val savedOffset = PromptScrollMemo.modeOffset
++        if (savedIndex > 0 || savedOffset > 0) {
++            snapshotFlow { lazyListState.layoutInfo.totalItemsCount }
++                .first { it > savedIndex }
++            lazyListState.scrollToItem(savedIndex, savedOffset)
 +        }
 +    }
 +    LaunchedEffect(lazyListState) {
@@ -9094,7 +9106,7 @@ index 9606588..034b14b 100644
          }
      }
      val importSuccessMsg = stringResource(R.string.export_import_success)
-@@ -233,25 +303,82 @@ private fun ModeInjectionTab(
+@@ -233,25 +308,82 @@ private fun ModeInjectionTab(
                      }
                  }
              } else {
@@ -9194,7 +9206,7 @@ index 9606588..034b14b 100644
                  }
              }
          }
-@@ -294,6 +421,45 @@ private fun ModeInjectionTab(
+@@ -294,6 +426,45 @@ private fun ModeInjectionTab(
              )
          }
      }
@@ -9240,7 +9252,7 @@ index 9606588..034b14b 100644
  }
  
  @Composable
-@@ -441,6 +607,15 @@ private fun ModeInjectionEditSheet(
+@@ -441,6 +612,15 @@ private fun ModeInjectionEditSheet(
                      modifier = Modifier.fillMaxWidth()
                  )
  
@@ -9256,7 +9268,7 @@ index 9606588..034b14b 100644
                  FormItem(
                      label = { Text(stringResource(R.string.prompt_page_enabled)) },
                      tail = {
-@@ -579,24 +754,70 @@ private fun getRoleLabel(role: MessageRole): String = when (role) {
+@@ -579,24 +759,71 @@ private fun getRoleLabel(role: MessageRole): String = when (role) {
  @Composable
  private fun LorebookTab(
      lorebooks: List<Lorebook>,
@@ -9268,11 +9280,12 @@ index 9606588..034b14b 100644
      var expanded by rememberSaveable { mutableStateOf(true) }
      val lazyListState = rememberLazyListState()
 +    LaunchedEffect(Unit) {
-+        if (PromptScrollMemo.loreIndex > 0 || PromptScrollMemo.loreOffset > 0) {
-+            lazyListState.scrollToItem(
-+                PromptScrollMemo.loreIndex,
-+                PromptScrollMemo.loreOffset,
-+            )
++        val savedIndex = PromptScrollMemo.loreIndex
++        val savedOffset = PromptScrollMemo.loreOffset
++        if (savedIndex > 0 || savedOffset > 0) {
++            snapshotFlow { lazyListState.layoutInfo.totalItemsCount }
++                .first { it > savedIndex }
++            lazyListState.scrollToItem(savedIndex, savedOffset)
 +        }
 +    }
 +    LaunchedEffect(lazyListState) {
@@ -9335,7 +9348,7 @@ index 9606588..034b14b 100644
          }
      }
      val importSuccessMsg = stringResource(R.string.export_import_success)
-@@ -645,25 +866,81 @@ private fun LorebookTab(
+@@ -645,25 +872,81 @@ private fun LorebookTab(
                      }
                  }
              } else {
@@ -9434,7 +9447,7 @@ index 9606588..034b14b 100644
                  }
              }
          }
-@@ -706,6 +983,45 @@ private fun LorebookTab(
+@@ -706,6 +989,45 @@ private fun LorebookTab(
              )
          }
      }
@@ -9480,7 +9493,7 @@ index 9606588..034b14b 100644
  }
  
  @Composable
-@@ -872,6 +1188,15 @@ private fun LorebookEditSheet(
+@@ -872,6 +1194,15 @@ private fun LorebookEditSheet(
                      modifier = Modifier.fillMaxWidth()
                  )
  
@@ -9496,7 +9509,7 @@ index 9606588..034b14b 100644
                  OutlinedTextField(
                      value = book.description,
                      onValueChange = { onEdit(book.copy(description = it)) },
-@@ -1192,3 +1517,124 @@ private fun RegexInjectionEditDialog(
+@@ -1192,3 +1523,124 @@ private fun RegexInjectionEditDialog(
          }
      )
  }
