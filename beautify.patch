@@ -8193,7 +8193,7 @@ index 86fcdcf..150eff6 100644
              .clip(CircleShape)
              .combinedClickable(
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
-index 6f7f137..80aded3 100644
+index 6f7f137..9c28f5d 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 @@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
@@ -8219,20 +8219,7 @@ index 6f7f137..80aded3 100644
  import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
  import me.rerere.rikkahub.ui.components.ui.ListSelectableItem
  import me.rerere.rikkahub.ui.components.ui.RabbitLoadingIndicator
-@@ -304,7 +307,11 @@ private fun ChatListNormal(
-         ChatFontProvider(displaySetting = settings.displaySetting) {
-             LazyColumn(
-                 state = state,
--                contentPadding = PaddingValues(16.dp) + PaddingValues(bottom = 32.dp + innerPadding.calculateBottomPadding()),
-+                // 底部多留 24dp：输入框是浮起的圆角卡片，它和屏幕底部之间有一条缝，
-+                // 少留这点内容会滚进缝里露出文字（要透的是背景图，不是字）
-+                contentPadding = PaddingValues(16.dp) + PaddingValues(
-+                    bottom = 32.dp + innerPadding.calculateBottomPadding() + BOTTOM_GAP_DP.dp
-+                ),
-                 horizontalAlignment = Alignment.CenterHorizontally,
-                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                 modifier = Modifier
-@@ -329,42 +336,45 @@ private fun ChatListNormal(
+@@ -329,42 +332,45 @@ private fun ChatListNormal(
                          selectedKeys = selectedItems,
                          enabled = selecting,
                      ) {
@@ -8314,7 +8301,7 @@ index 6f7f137..80aded3 100644
                      }
                  }
              }
-@@ -603,6 +613,9 @@ private fun ChatListPreview(
+@@ -603,6 +609,9 @@ private fun ChatListPreview(
      onJumpToMessage: (Int) -> Unit
  ) {
      var searchQuery by remember { mutableStateOf("") }
@@ -8324,7 +8311,7 @@ index 6f7f137..80aded3 100644
  
      // 过滤消息，同时保留原始 index 避免后续 O(n) indexOf 查找
      val filteredMessages = remember(conversation.messageNodes, searchQuery) {
-@@ -617,8 +630,9 @@ private fun ChatListPreview(
+@@ -617,8 +626,9 @@ private fun ChatListPreview(
      Column(
          modifier = Modifier
              .padding(top = innerPadding.calculateTopPadding())
@@ -8336,7 +8323,7 @@ index 6f7f137..80aded3 100644
      ) {
          // 搜索框
          OutlinedTextField(
-@@ -673,9 +687,19 @@ private fun ChatListPreview(
+@@ -673,9 +683,19 @@ private fun ChatListPreview(
                          ),
                      horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                  ) {
@@ -8357,13 +8344,13 @@ index 6f7f137..80aded3 100644
                      ) {
                          Row(
                              modifier = Modifier
-@@ -847,3 +871,6 @@ private fun BoxScope.MessageJumper(
+@@ -846,4 +866,4 @@ private fun BoxScope.MessageJumper(
+             }
          }
      }
- }
-+
-+/** 输入框和屏幕底部之间那条缝的高度（dp）：列表底部多留这么多，内容就不会滚进缝里 */
-+private const val BOTTOM_GAP_DP = 96
+-}
++}
+\ No newline at end of file
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
 index 5460f45..def02ae 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
