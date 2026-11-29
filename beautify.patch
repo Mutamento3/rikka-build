@@ -9972,6 +9972,25 @@ index 0000000..f711850
 +        )
 +    }
 +}
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt
+index bad86ed..a2f5446 100644
+--- a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt
++++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt
+@@ -195,6 +195,14 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
+                         supportingContent = { Text(stringResource(R.string.setting_page_assistant_desc)) },
+                         headlineContent = { Text(stringResource(R.string.setting_page_assistant)) },
+                     )
++                    // 提示词（模式注入 + 世界书）单独拎出来一个直达入口：
++                    // 大部分人只用这一项，天天要进，没必要先点「扩展管理」再点一层
++                    item(
++                        onClick = { navController.navigate(Screen.Prompts) },
++                        leadingContent = { Icon(HugeIcons.Book01, null) },
++                        supportingContent = { Text("管理提示词注入和世界书，支持分组收纳") },
++                        headlineContent = { Text("提示词与世界书") },
++                    )
+                     item(
+                         onClick = { navController.navigate(Screen.Extensions) },
+                         leadingContent = { Icon(HugeIcons.Package, null) },
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesAlphaPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesAlphaPage.kt
 new file mode 100644
 index 0000000..a96c05b
