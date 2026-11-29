@@ -8181,7 +8181,7 @@ index 86fcdcf..150eff6 100644
              .clip(CircleShape)
              .combinedClickable(
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
-index 6f7f137..d57bc11 100644
+index 6f7f137..80aded3 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 @@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
@@ -8351,7 +8351,7 @@ index 6f7f137..d57bc11 100644
  }
 +
 +/** 输入框和屏幕底部之间那条缝的高度（dp）：列表底部多留这么多，内容就不会滚进缝里 */
-+private const val BOTTOM_GAP_DP = 24
++private const val BOTTOM_GAP_DP = 96
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
 index 5460f45..def02ae 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
