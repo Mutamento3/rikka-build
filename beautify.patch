@@ -8181,7 +8181,7 @@ index 86fcdcf..150eff6 100644
              .clip(CircleShape)
              .combinedClickable(
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
-index 6f7f137..37d6739 100644
+index 6f7f137..d57bc11 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatList.kt
 @@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
@@ -8207,7 +8207,20 @@ index 6f7f137..37d6739 100644
  import me.rerere.rikkahub.ui.components.ui.ErrorCardsDisplay
  import me.rerere.rikkahub.ui.components.ui.ListSelectableItem
  import me.rerere.rikkahub.ui.components.ui.RabbitLoadingIndicator
-@@ -329,42 +332,45 @@ private fun ChatListNormal(
+@@ -304,7 +307,11 @@ private fun ChatListNormal(
+         ChatFontProvider(displaySetting = settings.displaySetting) {
+             LazyColumn(
+                 state = state,
+-                contentPadding = PaddingValues(16.dp) + PaddingValues(bottom = 32.dp + innerPadding.calculateBottomPadding()),
++                // 底部多留 24dp：输入框是浮起的圆角卡片，它和屏幕底部之间有一条缝，
++                // 少留这点内容会滚进缝里露出文字（要透的是背景图，不是字）
++                contentPadding = PaddingValues(16.dp) + PaddingValues(
++                    bottom = 32.dp + innerPadding.calculateBottomPadding() + BOTTOM_GAP_DP.dp
++                ),
+                 horizontalAlignment = Alignment.CenterHorizontally,
+                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                 modifier = Modifier
+@@ -329,42 +336,45 @@ private fun ChatListNormal(
                          selectedKeys = selectedItems,
                          enabled = selecting,
                      ) {
@@ -8289,7 +8302,7 @@ index 6f7f137..37d6739 100644
                      }
                  }
              }
-@@ -603,6 +609,9 @@ private fun ChatListPreview(
+@@ -603,6 +613,9 @@ private fun ChatListPreview(
      onJumpToMessage: (Int) -> Unit
  ) {
      var searchQuery by remember { mutableStateOf("") }
@@ -8299,7 +8312,7 @@ index 6f7f137..37d6739 100644
  
      // 过滤消息，同时保留原始 index 避免后续 O(n) indexOf 查找
      val filteredMessages = remember(conversation.messageNodes, searchQuery) {
-@@ -617,8 +626,9 @@ private fun ChatListPreview(
+@@ -617,8 +630,9 @@ private fun ChatListPreview(
      Column(
          modifier = Modifier
              .padding(top = innerPadding.calculateTopPadding())
@@ -8311,7 +8324,7 @@ index 6f7f137..37d6739 100644
      ) {
          // 搜索框
          OutlinedTextField(
-@@ -673,9 +683,19 @@ private fun ChatListPreview(
+@@ -673,9 +687,19 @@ private fun ChatListPreview(
                          ),
                      horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                  ) {
@@ -8332,11 +8345,22 @@ index 6f7f137..37d6739 100644
                      ) {
                          Row(
                              modifier = Modifier
+@@ -847,3 +871,6 @@ private fun BoxScope.MessageJumper(
+         }
+     }
+ }
++
++/** 输入框和屏幕底部之间那条缝的高度（dp）：列表底部多留这么多，内容就不会滚进缝里 */
++private const val BOTTOM_GAP_DP = 24
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
-index 5460f45..2476a4c 100644
+index 5460f45..def02ae 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/chat/ChatPage.kt
-@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
+@@ -2,9 +2,11 @@ package me.rerere.rikkahub.ui.pages.chat
+ 
+ import android.net.Uri
+ import androidx.activity.compose.BackHandler
++import androidx.compose.foundation.background
  import androidx.compose.foundation.layout.Column
  import androidx.compose.foundation.layout.fillMaxSize
  import androidx.compose.foundation.layout.fillMaxWidth
@@ -8344,15 +8368,17 @@ index 5460f45..2476a4c 100644
  import androidx.compose.foundation.lazy.LazyListState
  import androidx.compose.foundation.lazy.rememberLazyListState
  import androidx.compose.material3.AlertDialog
-@@ -38,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
+@@ -37,7 +39,9 @@ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.saveable.rememberSaveable
  import androidx.compose.runtime.setValue
  import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Brush
  import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.graphics.RectangleShape
  import androidx.compose.ui.platform.LocalFocusManager
  import androidx.compose.ui.platform.LocalSoftwareKeyboardController
  import androidx.compose.ui.res.stringResource
-@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
+@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.dp
  import androidx.compose.ui.unit.sp
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
  import com.dokar.sonner.ToastType
@@ -8360,7 +8386,7 @@ index 5460f45..2476a4c 100644
  import dev.chrisbanes.haze.hazeSource
  import dev.chrisbanes.haze.rememberHazeState
  import kotlinx.coroutines.Job
-@@ -55,12 +58,14 @@ import me.rerere.ai.provider.BuiltInTools
+@@ -55,12 +60,14 @@ import me.rerere.ai.provider.BuiltInTools
  import me.rerere.ai.provider.Model
  import me.rerere.ai.provider.ProviderSetting
  import me.rerere.ai.ui.UIMessagePart
@@ -8375,7 +8401,7 @@ index 5460f45..2476a4c 100644
  import me.rerere.rikkahub.data.datastore.Settings
  import me.rerere.rikkahub.data.datastore.findProvider
  import me.rerere.rikkahub.data.datastore.getCurrentAssistant
-@@ -72,6 +77,7 @@ import me.rerere.rikkahub.data.model.Conversation
+@@ -72,6 +79,7 @@ import me.rerere.rikkahub.data.model.Conversation
  import me.rerere.rikkahub.data.repository.WorkspaceRepository
  import me.rerere.rikkahub.service.ChatError
  import me.rerere.rikkahub.ui.components.ai.ChatAttachmentPickerActions
@@ -8383,7 +8409,7 @@ index 5460f45..2476a4c 100644
  import me.rerere.rikkahub.ui.components.ai.ChatInput
  import me.rerere.rikkahub.ui.components.ai.FilesPicker
  import me.rerere.rikkahub.ui.components.ai.SearchMode
-@@ -188,6 +194,9 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+@@ -188,6 +196,9 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
          }
      }
  
@@ -8393,7 +8419,7 @@ index 5460f45..2476a4c 100644
      when {
          isBigScreen -> {
              PermanentNavigationDrawer(
-@@ -196,11 +205,13 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+@@ -196,11 +207,13 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                          navController = navController,
                          current = conversation,
                          vm = vm,
@@ -8408,7 +8434,7 @@ index 5460f45..2476a4c 100644
                      onStartVoiceMode = startVoiceMode,
                      inputState = inputState,
                      loadingJob = loadingJob,
-@@ -229,11 +240,13 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+@@ -229,11 +242,13 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
                          navController = navController,
                          current = conversation,
                          vm = vm,
@@ -8423,7 +8449,7 @@ index 5460f45..2476a4c 100644
                      onStartVoiceMode = startVoiceMode,
                      inputState = inputState,
                      loadingJob = loadingJob,
-@@ -261,6 +274,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
+@@ -261,6 +276,7 @@ fun ChatPage(id: Uuid, text: String?, files: List<Uri>, nodeId: Uuid? = null) {
  
  @Composable
  private fun ChatPageContent(
@@ -8431,7 +8457,7 @@ index 5460f45..2476a4c 100644
      onStartVoiceMode: () -> Unit,
      inputState: ChatInputState,
      loadingJob: Job?,
-@@ -282,9 +296,10 @@ private fun ChatPageContent(
+@@ -282,9 +298,10 @@ private fun ChatPageContent(
      val toaster = LocalToaster.current
      val workspaceRepository: WorkspaceRepository = koinInject()
      var previewMode by rememberSaveable { mutableStateOf(false) }
@@ -8443,7 +8469,7 @@ index 5460f45..2476a4c 100644
      val attachmentPickerActions = rememberChatAttachmentPickerActions(
          inputState = inputState,
          setting = setting,
-@@ -307,218 +322,251 @@ private fun ChatPageContent(
+@@ -307,218 +324,253 @@ private fun ChatPageContent(
  
      TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
  
@@ -8670,6 +8696,8 @@ index 5460f45..2476a4c 100644
 +                        },
 +                    )
 +                }
++                // 这里不垫任何颜色：保持透明，缝隙处透出来的是聊天背景图（这正是你要的）。
++                // 「不透字」交给 ChatList 的底部留白：内容压根滚不进这条缝。
 +                inputBarContent()
 +            },
 +            containerColor = Color.Transparent,
@@ -8878,7 +8906,7 @@ index 5460f45..2476a4c 100644
              )
          }
  
-@@ -531,6 +579,8 @@ private fun ChatPageContent(
+@@ -531,6 +583,8 @@ private fun ChatPageContent(
                  vm = vm,
                  attachmentPickerActions = attachmentPickerActions,
                  onStartVoiceMode = onStartVoiceMode,
@@ -8887,7 +8915,7 @@ index 5460f45..2476a4c 100644
                  onDismiss = { showFilesSheet = false },
              )
          }
-@@ -546,6 +596,9 @@ private fun ChatFilesPickerSheet(
+@@ -546,6 +600,9 @@ private fun ChatFilesPickerSheet(
      vm: ChatVM,
      attachmentPickerActions: ChatAttachmentPickerActions,
      onStartVoiceMode: () -> Unit,
@@ -8897,7 +8925,7 @@ index 5460f45..2476a4c 100644
      onDismiss: () -> Unit,
  ) {
      val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
-@@ -593,6 +646,8 @@ private fun ChatFilesPickerSheet(
+@@ -593,6 +650,8 @@ private fun ChatFilesPickerSheet(
                  vm.updateConversation(it)
                  vm.saveConversationAsync()
              },
@@ -8906,7 +8934,7 @@ index 5460f45..2476a4c 100644
              showInjectionSheet = showInjectionSheet,
              onShowInjectionSheetChange = { showInjectionSheet = it },
              showCompressDialog = showCompressDialog,
-@@ -622,6 +677,7 @@ private fun ChatFilesPickerSheet(
+@@ -622,6 +681,7 @@ private fun ChatFilesPickerSheet(
  private fun TopBar(
      settings: Settings,
      conversation: Conversation,
@@ -8914,7 +8942,7 @@ index 5460f45..2476a4c 100644
      drawerState: DrawerState,
      bigScreen: Boolean,
      previewMode: Boolean,
-@@ -636,6 +692,13 @@ private fun TopBar(
+@@ -636,6 +696,13 @@ private fun TopBar(
      }
  
      TopAppBar(
