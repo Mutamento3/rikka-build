@@ -4722,7 +4722,7 @@ index b66320e..58ab1e3 100644
 +    )
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
-index 3d21e9f..47ab8e7 100644
+index 3d21e9f..a5fd90a 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 @@ -39,6 +39,7 @@ import androidx.compose.material3.Text
@@ -4950,7 +4950,7 @@ index 3d21e9f..47ab8e7 100644
  @Composable
  private fun Paragraph(
      node: ASTNode,
-@@ -790,18 +904,57 @@ private fun Paragraph(
+@@ -790,20 +904,47 @@ private fun Paragraph(
          node.findChildOfTypeRecursive(GFMElementTypes.INLINE_MATH) != null
      }
      val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
@@ -4988,33 +4988,24 @@ index 3d21e9f..47ab8e7 100644
      ) {
 -        val annotatedString = remember(content, enableLatexRendering, latexColorArgb) {
 +        // 每条消息只切一次引号（key 含 content / 开关 / 颜色），不在组合期反复扫描
++        // 引号状态贯穿整个段落：一段话会被切成好几个节点（加粗、韩文里的英文数字…），
++        // 开引号在 A 节点、闭引号在 C 节点，靠这个对象把「引号还开着」传下去
++        val quoteCarry = remember(node, content, quoteStyle) { QuoteCarry() }
 +        val annotatedString = remember(content, enableLatexRendering, latexColorArgb, quoteStyle) {
              buildAnnotatedString {
-+                // 整段都是纯文字时，先拼成一整句再处理引号。
-+                // 底层 Markdown 解析器会把非中文（韩文、日文等）的一句话切成好几个 TEXT 片段，
-+                // 逐片处理的话开引号在 A 片、闭引号在 C 片，永远配不上，整段就不上色了。
-+                if (quoteStyle != null && node.isPlainTextParagraph()) {
-+                    val merged = buildString {
-+                        node.children.fastForEach { child ->
-+                            // 跟逐节点渲染时一样处理：先按需 trim，再把软换行统一成 \n
-+                            append(
-+                                child.getTextInNode(content).let {
-+                                    if (trim) it.trim() else it
-+                                }.replace(BREAK_LINE_REGEX, "\n")
-+                            )
-+                        }
-+                    }
-+                    appendQuotedText(text = merged, quoteStyle = quoteStyle)
-+                    return@buildAnnotatedString
-+                }
++                quoteCarry.inQuote = false
                  node.children.fastForEach { child ->
                      appendMarkdownNodeContent(
++                        quoteCarry = quoteCarry,
                          node = child,
-@@ -814,18 +967,51 @@ private fun Paragraph(
+                         content = content,
+                         inlineContents = inlineContents,
+@@ -814,18 +955,52 @@ private fun Paragraph(
                          trim = trim,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
 +                        quoteStyle = quoteStyle,
++                        quoteCarry = quoteCarry,
                      )
                  }
              }
@@ -5064,7 +5055,15 @@ index 3d21e9f..47ab8e7 100644
              )
          )
      }
-@@ -999,6 +1185,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -989,6 +1164,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
+ }
+ 
+ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
++    quoteCarry: QuoteCarry? = null,
+     node: ASTNode,
+     content: String,
+     trim: Boolean = false,
+@@ -999,6 +1175,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
      enableLatexRendering: Boolean = true,
      latexColorArgb: Int = 0,
      onClickCitation: (String) -> Unit = {},
@@ -5073,7 +5072,7 @@ index 3d21e9f..47ab8e7 100644
  ) {
      when {
          node.type == MarkdownTokenTypes.BLOCK_QUOTE -> {}
-@@ -1020,9 +1208,9 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1020,15 +1198,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      it
                  }.replace(BREAK_LINE_REGEX, "\n")
              }
@@ -5082,11 +5081,18 @@ index 3d21e9f..47ab8e7 100644
 -            )
 +            // 代码块 / 行内代码在上面的分支里就已经处理完，不会走到这里，
 +            // 所以这里的引号一律是正文里的引号，可以放心上色
-+            appendQuotedText(text = text, quoteStyle = quoteStyle)
++            appendQuotedText(text = text, quoteStyle = quoteStyle, carry = quoteCarry)
          }
  
          node.type == MarkdownElementTypes.EMPH -> {
-@@ -1037,7 +1225,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+             withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                 node.children.trim(MarkdownTokenTypes.EMPH, 1).fastForEach {
+                     appendMarkdownNodeContent(
++                        quoteCarry = quoteCarry,
+                         node = it,
+                         content = content,
+                         inlineContents = inlineContents,
+@@ -1037,7 +1216,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5096,7 +5102,15 @@ index 3d21e9f..47ab8e7 100644
                      )
                  }
              }
-@@ -1055,7 +1244,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1047,6 +1227,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                 node.children.trim(MarkdownTokenTypes.EMPH, 2).fastForEach {
+                     appendMarkdownNodeContent(
++                        quoteCarry = quoteCarry,
+                         node = it,
+                         content = content,
+                         inlineContents = inlineContents,
+@@ -1055,7 +1236,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5106,7 +5120,15 @@ index 3d21e9f..47ab8e7 100644
                      )
                  }
              }
-@@ -1073,7 +1263,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1065,6 +1247,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+             withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
+                 node.children.trim(GFMTokenTypes.TILDE, 2).fastForEach {
+                     appendMarkdownNodeContent(
++                        quoteCarry = quoteCarry,
+                         node = it,
+                         content = content,
+                         inlineContents = inlineContents,
+@@ -1073,7 +1256,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5116,7 +5138,15 @@ index 3d21e9f..47ab8e7 100644
                      )
                  }
              }
-@@ -1240,7 +1431,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1232,6 +1416,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+         else -> {
+             node.children.fastForEach {
+                 appendMarkdownNodeContent(
++                    quoteCarry = quoteCarry,
+                     node = it,
+                     content = content,
+                     inlineContents = inlineContents,
+@@ -1240,7 +1425,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      style = style,
                      enableLatexRendering = enableLatexRendering,
                      latexColorArgb = latexColorArgb,
@@ -5126,21 +5156,6 @@ index 3d21e9f..47ab8e7 100644
                  )
              }
          }
-@@ -1316,3 +1508,14 @@ private fun List<ASTNode>.trim(type: IElementType, size: Int): List<ASTNode> {
-     }
-     return this.subList(start, end)
- }
-+
-+/**
-+ * 这个段落是不是「纯文字」：子节点只有文本和空白。
-+ *
-+ * 是的话就可以整段合并后统一处理（尤其引号配对）；
-+ * 只要有粗体 / 链接 / 公式这类带样式的子节点，就还走原来的逐个追加，免得丢样式。
-+ */
-+private fun ASTNode.isPlainTextParagraph(): Boolean =
-+    children.isNotEmpty() && children.all { child ->
-+        child.type == MarkdownTokenTypes.TEXT || child.type == MarkdownTokenTypes.WHITE_SPACE
-+    }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt
 index a316327..35a40f9 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt
@@ -5357,10 +5372,10 @@ index a316327..35a40f9 100644
  
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/QuoteHighlight.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/QuoteHighlight.kt
 new file mode 100644
-index 0000000..cef82a0
+index 0000000..6a37a37
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/QuoteHighlight.kt
-@@ -0,0 +1,1083 @@
+@@ -0,0 +1,1103 @@
 +package me.rerere.rikkahub.ui.components.richtext
 +
 +import androidx.compose.material3.LocalTextStyle
@@ -5469,14 +5484,25 @@ index 0000000..cef82a0
 + *    不会把后面正文一起染上色；
 + * 4. 没有引号字符时原样返回一段普通文本，零额外开销。
 + */
-+internal fun splitQuotedSegments(text: String): List<QuotedTextSegment> {
++/**
++ * 跨片段的引号状态。
++ *
++ * 一段话在渲染时会被切成好几个节点（加粗、韩文里的英文数字等），引号可能被拆到两个节点里。
++ * 把这个对象贯穿一次段落渲染，就能让「引号还开着」的状态延续到下一个节点。
++ */
++internal class QuoteCarry {
++    var inQuote: Boolean = false
++}
++
++internal fun splitQuotedSegments(text: String, carry: QuoteCarry? = null): List<QuotedTextSegment> {
 +    if (text.isEmpty()) return emptyList()
 +    val hasQuote = text.any { it == QUOTE_OPEN || it == QUOTE_CLOSE || it == QUOTE_ASCII }
 +    if (!hasQuote) return listOf(QuotedTextSegment(text = text, quoted = false))
 +
 +    val segments = ArrayList<QuotedTextSegment>(8)
 +    val buffer = StringBuilder()
-+    var inQuote = false
++    // 从上一个片段带过来的状态：加粗 / 韩文混排这类会让一段话被拆成多个节点
++    var inQuote = carry?.inQuote ?: false
 +
 +    // 按顺序吐出 buffer 里的内容，绝不改变字符相对位置（拼回去必须和原文一模一样）
 +    fun flush(quoted: Boolean) {
@@ -5501,7 +5527,7 @@ index 0000000..cef82a0
 +        when (ch) {
 +            QUOTE_OPEN, QUOTE_ASCII -> {
 +                if (!inQuote) {
-+                    if (!hasCloseAfter(index)) {
++                    if (carry == null && !hasCloseAfter(index)) {
 +                        // 找不到闭合引号：这个符号按普通文本处理，后面的正文不会被染色
 +                        buffer.append(ch)
 +                    } else {
@@ -5530,8 +5556,13 @@ index 0000000..cef82a0
 +            else -> buffer.append(ch)
 +        }
 +    }
-+    // 段尾：没闭合的引号内容按普通文本处理
-+    flush(false)
++    // 段尾：没闭合的引号内容按普通文本处理（跨片段模式下由下一个片段接着处理）
++    if (inQuote && carry != null) {
++        flush(true)
++    } else {
++        flush(false)
++    }
++    carry?.inQuote = inQuote
 +    return segments
 +}
 +
@@ -5709,7 +5740,11 @@ index 0000000..cef82a0
 + * 所以注解的 offset 直接就是最终字符串里的真实下标——底色 / 下划线 / 行首竖线全都按这个区间算，
 + * 外层符号永远不会被圈进装饰范围里（符号插得再多，装饰也不会变宽或错位）。
 + */
-+internal fun AnnotatedString.Builder.appendQuotedText(text: String, quoteStyle: QuoteStyle?) {
++internal fun AnnotatedString.Builder.appendQuotedText(
++    text: String,
++    quoteStyle: QuoteStyle?,
++    carry: QuoteCarry? = null,
++) {
 +    if (quoteStyle == null) {
 +        append(text)
 +        return
@@ -5742,7 +5777,7 @@ index 0000000..cef82a0
 +    }
 +    // 一段连续 quoted 段 = 一个完整的引号区间（开引号 / 正文 / 闭引号都在里面），外层符号一左一右各一处
 +    var inQuotedRun = false
-+    splitQuotedSegments(text).forEach { segment ->
++    splitQuotedSegments(text, carry).forEach { segment ->
 +        if (segment.quoted) {
 +            if (!inQuotedRun) {
 +                inQuotedRun = true
