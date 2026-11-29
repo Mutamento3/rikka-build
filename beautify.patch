@@ -4722,7 +4722,7 @@ index b66320e..58ab1e3 100644
 +    )
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
-index 3d21e9f..3b360e6 100644
+index 3d21e9f..9c0e11e 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 @@ -39,6 +39,7 @@ import androidx.compose.material3.Text
@@ -4950,7 +4950,7 @@ index 3d21e9f..3b360e6 100644
  @Composable
  private fun Paragraph(
      node: ASTNode,
-@@ -790,20 +904,47 @@ private fun Paragraph(
+@@ -790,20 +904,64 @@ private fun Paragraph(
          node.findChildOfTypeRecursive(GFMElementTypes.INLINE_MATH) != null
      }
      val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
@@ -4994,13 +4994,30 @@ index 3d21e9f..3b360e6 100644
 +        val annotatedString = remember(content, enableLatexRendering, latexColorArgb, quoteStyle) {
              buildAnnotatedString {
 +                quoteCarry.inQuote = false
++                // 纯文字段落：整段拼成一句再判引号。
++                // 韩文 / 日文里混了英文、数字、标点会被解析器切成好几个片段，
++                // 逐片段传递状态在某些标点处会断，表现就是「只染首尾、中间不染」。
++                // 整段合并就完全没有这个问题，而且不涉及样式（段落里本来就没样式）。
++                if (quoteStyle != null && !node.hasStyledChildren()) {
++                    val merged = buildString {
++                        node.children.fastForEach { child ->
++                            append(
++                                child.getTextInNode(content).let {
++                                    if (trim) it.trim() else it
++                                }.replace(BREAK_LINE_REGEX, "\n")
++                            )
++                        }
++                    }
++                    appendQuotedText(text = merged, quoteStyle = quoteStyle)
++                    return@buildAnnotatedString
++                }
                  node.children.fastForEach { child ->
                      appendMarkdownNodeContent(
 +                        quoteCarry = quoteCarry,
                          node = child,
                          content = content,
                          inlineContents = inlineContents,
-@@ -814,18 +955,51 @@ private fun Paragraph(
+@@ -814,18 +972,51 @@ private fun Paragraph(
                          trim = trim,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5054,7 +5071,7 @@ index 3d21e9f..3b360e6 100644
              )
          )
      }
-@@ -989,6 +1163,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
+@@ -989,6 +1180,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
  }
  
  private fun AnnotatedString.Builder.appendMarkdownNodeContent(
@@ -5062,7 +5079,7 @@ index 3d21e9f..3b360e6 100644
      node: ASTNode,
      content: String,
      trim: Boolean = false,
-@@ -999,6 +1174,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -999,6 +1191,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
      enableLatexRendering: Boolean = true,
      latexColorArgb: Int = 0,
      onClickCitation: (String) -> Unit = {},
@@ -5071,7 +5088,7 @@ index 3d21e9f..3b360e6 100644
  ) {
      when {
          node.type == MarkdownTokenTypes.BLOCK_QUOTE -> {}
-@@ -1020,15 +1197,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1020,15 +1214,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      it
                  }.replace(BREAK_LINE_REGEX, "\n")
              }
@@ -5091,7 +5108,7 @@ index 3d21e9f..3b360e6 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1037,7 +1215,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1037,7 +1232,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5101,7 +5118,7 @@ index 3d21e9f..3b360e6 100644
                      )
                  }
              }
-@@ -1047,6 +1226,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1047,6 +1243,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
              withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                  node.children.trim(MarkdownTokenTypes.EMPH, 2).fastForEach {
                      appendMarkdownNodeContent(
@@ -5109,7 +5126,7 @@ index 3d21e9f..3b360e6 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1055,7 +1235,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1055,7 +1252,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5119,7 +5136,7 @@ index 3d21e9f..3b360e6 100644
                      )
                  }
              }
-@@ -1065,6 +1246,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1065,6 +1263,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
              withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
                  node.children.trim(GFMTokenTypes.TILDE, 2).fastForEach {
                      appendMarkdownNodeContent(
@@ -5127,7 +5144,7 @@ index 3d21e9f..3b360e6 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1073,7 +1255,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1073,7 +1272,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5137,7 +5154,7 @@ index 3d21e9f..3b360e6 100644
                      )
                  }
              }
-@@ -1232,6 +1415,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1232,6 +1432,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
          else -> {
              node.children.fastForEach {
                  appendMarkdownNodeContent(
@@ -5145,7 +5162,7 @@ index 3d21e9f..3b360e6 100644
                      node = it,
                      content = content,
                      inlineContents = inlineContents,
-@@ -1240,7 +1424,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1240,7 +1441,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      style = style,
                      enableLatexRendering = enableLatexRendering,
                      latexColorArgb = latexColorArgb,
@@ -5155,6 +5172,30 @@ index 3d21e9f..3b360e6 100644
                  )
              }
          }
+@@ -1316,3 +1518,23 @@ private fun List<ASTNode>.trim(type: IElementType, size: Int): List<ASTNode> {
+     }
+     return this.subList(start, end)
+ }
++
++/**
++ * 段落里有没有「带样式的行内元素」（加粗 / 斜体 / 链接 / 图片 / 行内代码 / 公式）。
++ *
++ * 没有的话就可以整段拼起来统一处理引号——比逐片段处理稳得多。
++ */
++private fun ASTNode.hasStyledChildren(): Boolean {
++    val styledTypes = setOf(
++        MarkdownElementTypes.EMPH,
++        MarkdownElementTypes.STRONG,
++        MarkdownElementTypes.INLINE_LINK,
++        MarkdownElementTypes.SHORT_REFERENCE_LINK,
++        MarkdownElementTypes.FULL_REFERENCE_LINK,
++        MarkdownElementTypes.IMAGE,
++        MarkdownElementTypes.CODE_SPAN,
++        GFMElementTypes.STRIKETHROUGH,
++        GFMElementTypes.INLINE_MATH,
++    )
++    return children.any { it.type in styledTypes }
++}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt
 index a316327..35a40f9 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/MarkdownNew.kt
