@@ -4722,7 +4722,7 @@ index b66320e..58ab1e3 100644
 +    )
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
-index 3d21e9f..a5fd90a 100644
+index 3d21e9f..3b360e6 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 @@ -39,6 +39,7 @@ import androidx.compose.material3.Text
@@ -5000,12 +5000,11 @@ index 3d21e9f..a5fd90a 100644
                          node = child,
                          content = content,
                          inlineContents = inlineContents,
-@@ -814,18 +955,52 @@ private fun Paragraph(
+@@ -814,18 +955,51 @@ private fun Paragraph(
                          trim = trim,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
 +                        quoteStyle = quoteStyle,
-+                        quoteCarry = quoteCarry,
                      )
                  }
              }
@@ -5055,7 +5054,7 @@ index 3d21e9f..a5fd90a 100644
              )
          )
      }
-@@ -989,6 +1164,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
+@@ -989,6 +1163,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
  }
  
  private fun AnnotatedString.Builder.appendMarkdownNodeContent(
@@ -5063,7 +5062,7 @@ index 3d21e9f..a5fd90a 100644
      node: ASTNode,
      content: String,
      trim: Boolean = false,
-@@ -999,6 +1175,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -999,6 +1174,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
      enableLatexRendering: Boolean = true,
      latexColorArgb: Int = 0,
      onClickCitation: (String) -> Unit = {},
@@ -5072,7 +5071,7 @@ index 3d21e9f..a5fd90a 100644
  ) {
      when {
          node.type == MarkdownTokenTypes.BLOCK_QUOTE -> {}
-@@ -1020,15 +1198,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1020,15 +1197,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      it
                  }.replace(BREAK_LINE_REGEX, "\n")
              }
@@ -5092,7 +5091,7 @@ index 3d21e9f..a5fd90a 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1037,7 +1216,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1037,7 +1215,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5102,7 +5101,7 @@ index 3d21e9f..a5fd90a 100644
                      )
                  }
              }
-@@ -1047,6 +1227,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1047,6 +1226,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
              withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                  node.children.trim(MarkdownTokenTypes.EMPH, 2).fastForEach {
                      appendMarkdownNodeContent(
@@ -5110,7 +5109,7 @@ index 3d21e9f..a5fd90a 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1055,7 +1236,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1055,7 +1235,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5120,7 +5119,7 @@ index 3d21e9f..a5fd90a 100644
                      )
                  }
              }
-@@ -1065,6 +1247,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1065,6 +1246,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
              withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
                  node.children.trim(GFMTokenTypes.TILDE, 2).fastForEach {
                      appendMarkdownNodeContent(
@@ -5128,7 +5127,7 @@ index 3d21e9f..a5fd90a 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1073,7 +1256,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1073,7 +1255,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5138,7 +5137,7 @@ index 3d21e9f..a5fd90a 100644
                      )
                  }
              }
-@@ -1232,6 +1416,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1232,6 +1415,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
          else -> {
              node.children.fastForEach {
                  appendMarkdownNodeContent(
@@ -5146,7 +5145,7 @@ index 3d21e9f..a5fd90a 100644
                      node = it,
                      content = content,
                      inlineContents = inlineContents,
-@@ -1240,7 +1425,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1240,7 +1424,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      style = style,
                      enableLatexRendering = enableLatexRendering,
                      latexColorArgb = latexColorArgb,
