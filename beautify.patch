@@ -6784,10 +6784,10 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..63018ee
+index 0000000..76f38e0
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,295 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
@@ -6811,6 +6811,7 @@ index 0000000..63018ee
 +import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
++import androidx.compose.runtime.withFrameNanos
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.geometry.Offset
