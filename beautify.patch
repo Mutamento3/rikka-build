@@ -4722,7 +4722,7 @@ index b66320e..58ab1e3 100644
 +    )
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
-index 3d21e9f..2de7f50 100644
+index 3d21e9f..ff7f2ec 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/richtext/Markdown.kt
 @@ -39,6 +39,7 @@ import androidx.compose.material3.Text
@@ -4749,7 +4749,7 @@ index 3d21e9f..2de7f50 100644
  import androidx.compose.ui.unit.dp
  import androidx.compose.ui.unit.em
  import androidx.compose.ui.unit.sp
-@@ -84,6 +88,7 @@ import androidx.core.net.toUri
+@@ -84,9 +88,11 @@ import androidx.core.net.toUri
  import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.flow.catch
  import kotlinx.coroutines.flow.distinctUntilChanged
@@ -4757,7 +4757,11 @@ index 3d21e9f..2de7f50 100644
  import kotlinx.coroutines.flow.flowOn
  import kotlinx.coroutines.flow.mapLatest
  import kotlinx.coroutines.launch
-@@ -230,43 +235,184 @@ private fun parseMarkdown(content: String): MarkdownParseResult {
++import kotlinx.coroutines.withContext
+ import kotlinx.datetime.TimeZone
+ import kotlinx.datetime.toLocalDateTime
+ import me.rerere.hugeicons.HugeIcons
+@@ -230,43 +236,214 @@ private fun parseMarkdown(content: String): MarkdownParseResult {
      return MarkdownParseResult(preprocessed, astTree, astTree.containsHtml())
  }
  
@@ -4796,6 +4800,13 @@ index 3d21e9f..2de7f50 100644
 +        val eldest = markdownCache.entries.firstOrNull() ?: return
 +        markdownCacheChars -= eldest.key.length
 +        markdownCache.remove(eldest.key)
++    }
++}
++
++/** 只看缓存，不解析。长消息首帧用它判断「有没有现成的」 */
++private fun markdownCachePeek(content: String): MarkdownParseResult? {
++    synchronized(markdownCacheLock) {
++        return markdownCache[content]
 +    }
 +}
 +
@@ -4903,16 +4914,30 @@ index 3d21e9f..2de7f50 100644
 +    enableQuoteStyle: Boolean = true,
  ) {
 -    var (data, setData) = remember { mutableStateOf(parseMarkdown(content)) }
-+    // 首次组合直接取缓存（切回看过的会话不用再算一遍），缓存里没有才同步解析一次
-+    var (data, setData) = remember { mutableStateOf(parseMarkdownCached(content)) }
++    // 首帧解析策略：短消息照旧同步解析（快，不会闪），长消息不解析。
++    //
++    // 为什么：切会话那一帧，一屏十几条消息会同时首次组合。长消息每条几千字，
++    // IntelliJ 的 Markdown 解析器压在主线程上跑，加起来就是那 0.5~2 秒的卡。
++    // 长消息这里先拿缓存，没有就交给后台，首帧给一个按字数估出来的高度占位。
++    val isLongContent = content.length > 1200
++    var (data, setData) = remember {
++        mutableStateOf(
++            if (isLongContent) markdownCachePeek(content) else parseMarkdownCached(content)
++        )
++    }
  
      // 监听内容变化，重新解析AST树
      // 这里在后台线程解析AST树, 防止频繁更新的时候掉帧
      val updatedContent by rememberUpdatedState(content)
      LaunchedEffect(Unit) {
++        // 长消息首帧没解析：先在后台补上这一次
++        val current = data
++        if (current == null) {
++            setData(withContext(Dispatchers.Default) { parseMarkdownCached(content) })
++        }
          snapshotFlow { updatedContent }
-+            // 首帧那次已经在上面的 remember 里同步解析过了，这里跳过，
-+            // 否则同一条正文会被完整解析两遍（一遍主线程、一遍后台）
++            // 首帧那次已经解析过（短消息同步 / 长消息刚补完），这里跳过，
++            // 否则同一条正文会被完整解析两遍
 +            .drop(1)
              .distinctUntilChanged()
 -            .mapLatest { parseMarkdown(it) }
@@ -4940,8 +4965,17 @@ index 3d21e9f..2de7f50 100644
 -                    )
 +    // 角色门禁从这里往下传：Paragraph / MarkdownNew / 行内文本节点都在这个子树里，
 +    // quoteStyleOrNull() 会读这个 Local，所以不用给递归的 MarkdownNode 逐个加参数
++    val parsed = data
 +    CompositionLocalProvider(LocalQuoteStyleEnabled provides enableQuoteStyle) {
-+        if (data.hasHtml) {
++        if (parsed == null) {
++            // 长消息还没解析完：按字数估个高度先占住，别让列表先紧凑再突然撑开
++            val estimatedHeight = (content.length / 30f * 22f).coerceIn(28f, 2400f)
++            Box(
++                modifier = modifier
++                    .fillMaxWidth()
++                    .heightIn(min = estimatedHeight.dp)
++            )
++        } else if (parsed.hasHtml) {
 +            MarkdownNew(
 +                content = content,
 +                modifier = modifier,
@@ -4953,15 +4987,15 @@ index 3d21e9f..2de7f50 100644
 +                Column(
 +                    modifier = modifier.padding(horizontal = 4.dp)
 +                ) {
-+                    data.astTree.children.fastForEach { child ->
++                    parsed.astTree.children.fastForEach { child ->
 +                        MarkdownNode(
-+                            node = child, content = data.preprocessed, onClickCitation = onClickCitation
++                            node = child, content = parsed.preprocessed, onClickCitation = onClickCitation
 +                        )
 +                    }
                  }
              }
          }
-@@ -365,7 +511,9 @@ private fun MarkdownNode(
+@@ -365,7 +542,9 @@ private fun MarkdownNode(
          MarkdownElementTypes.ATX_1, MarkdownElementTypes.ATX_2, MarkdownElementTypes.ATX_3, MarkdownElementTypes.ATX_4, MarkdownElementTypes.ATX_5, MarkdownElementTypes.ATX_6 -> {
              val style = HeaderStyle.fromMarkdownType(
                  type = node.type,
@@ -4972,7 +5006,7 @@ index 3d21e9f..2de7f50 100644
              )
              val headingPadding = HeaderStyle.verticalPadding(node.type)
              ProvideTextStyle(value = LocalTextStyle.current.merge(style)) {
-@@ -610,11 +758,14 @@ private fun MarkdownNode(
+@@ -610,11 +789,14 @@ private fun MarkdownNode(
                  node.findChildOfTypeRecursive(MarkdownTokenTypes.FENCE_LANG)?.getTextInNode(content) ?: "plaintext"
              val hasEnd = node.findChildOfTypeRecursive(MarkdownTokenTypes.CODE_FENCE_END) != null
  
@@ -4988,7 +5022,7 @@ index 3d21e9f..2de7f50 100644
                      .fillMaxWidth(),
                  completeCodeBlock = hasEnd
              )
-@@ -623,7 +774,7 @@ private fun MarkdownNode(
+@@ -623,7 +805,7 @@ private fun MarkdownNode(
          MarkdownTokenTypes.TEXT -> {
              val text = node.getTextInNode(content)
              Text(
@@ -4997,7 +5031,7 @@ index 3d21e9f..2de7f50 100644
                  modifier = modifier,
              )
          }
-@@ -762,6 +913,26 @@ private fun separateContentAndLists(listItemNode: ASTNode): Pair<List<ASTNode>,
+@@ -762,6 +944,26 @@ private fun separateContentAndLists(listItemNode: ASTNode): Pair<List<ASTNode>,
      return directContent to nestedLists
  }
  
@@ -5024,7 +5058,7 @@ index 3d21e9f..2de7f50 100644
  @Composable
  private fun Paragraph(
      node: ASTNode,
-@@ -790,20 +961,64 @@ private fun Paragraph(
+@@ -790,20 +992,64 @@ private fun Paragraph(
          node.findChildOfTypeRecursive(GFMElementTypes.INLINE_MATH) != null
      }
      val enableLatexRendering = LocalSettings.current.displaySetting.enableLatexRendering
@@ -5091,7 +5125,7 @@ index 3d21e9f..2de7f50 100644
                          node = child,
                          content = content,
                          inlineContents = inlineContents,
-@@ -814,18 +1029,51 @@ private fun Paragraph(
+@@ -814,18 +1060,51 @@ private fun Paragraph(
                          trim = trim,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5145,7 +5179,7 @@ index 3d21e9f..2de7f50 100644
              )
          )
      }
-@@ -989,6 +1237,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
+@@ -989,6 +1268,7 @@ private fun buildTableCsv(headerCells: List<String>, rows: List<List<String>>):
  }
  
  private fun AnnotatedString.Builder.appendMarkdownNodeContent(
@@ -5153,7 +5187,7 @@ index 3d21e9f..2de7f50 100644
      node: ASTNode,
      content: String,
      trim: Boolean = false,
-@@ -999,6 +1248,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -999,6 +1279,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
      enableLatexRendering: Boolean = true,
      latexColorArgb: Int = 0,
      onClickCitation: (String) -> Unit = {},
@@ -5162,7 +5196,7 @@ index 3d21e9f..2de7f50 100644
  ) {
      when {
          node.type == MarkdownTokenTypes.BLOCK_QUOTE -> {}
-@@ -1020,15 +1271,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1020,15 +1302,16 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      it
                  }.replace(BREAK_LINE_REGEX, "\n")
              }
@@ -5182,7 +5216,7 @@ index 3d21e9f..2de7f50 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1037,7 +1289,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1037,7 +1320,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5192,7 +5226,7 @@ index 3d21e9f..2de7f50 100644
                      )
                  }
              }
-@@ -1047,6 +1300,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1047,6 +1331,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
              withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                  node.children.trim(MarkdownTokenTypes.EMPH, 2).fastForEach {
                      appendMarkdownNodeContent(
@@ -5200,7 +5234,7 @@ index 3d21e9f..2de7f50 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1055,7 +1309,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1055,7 +1340,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5210,7 +5244,7 @@ index 3d21e9f..2de7f50 100644
                      )
                  }
              }
-@@ -1065,6 +1320,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1065,6 +1351,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
              withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
                  node.children.trim(GFMTokenTypes.TILDE, 2).fastForEach {
                      appendMarkdownNodeContent(
@@ -5218,7 +5252,7 @@ index 3d21e9f..2de7f50 100644
                          node = it,
                          content = content,
                          inlineContents = inlineContents,
-@@ -1073,7 +1329,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1073,7 +1360,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                          style = style,
                          enableLatexRendering = enableLatexRendering,
                          latexColorArgb = latexColorArgb,
@@ -5228,7 +5262,7 @@ index 3d21e9f..2de7f50 100644
                      )
                  }
              }
-@@ -1232,6 +1489,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1232,6 +1520,7 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
          else -> {
              node.children.fastForEach {
                  appendMarkdownNodeContent(
@@ -5236,7 +5270,7 @@ index 3d21e9f..2de7f50 100644
                      node = it,
                      content = content,
                      inlineContents = inlineContents,
-@@ -1240,7 +1498,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
+@@ -1240,7 +1529,8 @@ private fun AnnotatedString.Builder.appendMarkdownNodeContent(
                      style = style,
                      enableLatexRendering = enableLatexRendering,
                      latexColorArgb = latexColorArgb,
@@ -5246,7 +5280,7 @@ index 3d21e9f..2de7f50 100644
                  )
              }
          }
-@@ -1316,3 +1575,23 @@ private fun List<ASTNode>.trim(type: IElementType, size: Int): List<ASTNode> {
+@@ -1316,3 +1606,23 @@ private fun List<ASTNode>.trim(type: IElementType, size: Int): List<ASTNode> {
      }
      return this.subList(start, end)
  }
