@@ -6821,10 +6821,10 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..59cdb16
+index 0000000..eea9cd9
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,339 @@
+@@ -0,0 +1,344 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
@@ -6845,6 +6845,7 @@ index 0000000..59cdb16
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Spacer
 +import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.offset
 +import androidx.compose.foundation.layout.size
 +import androidx.compose.material3.Text
 +import androidx.compose.runtime.Composable
@@ -6944,7 +6945,7 @@ index 0000000..59cdb16
 + *    所以这里不淡入、不缩放，接着画就行。会动的只有下面那行文案；
 + * 2. **文案浮现**：0.52 秒淡入 + 从下往上 12dp；
 + * 3. **整页停留**：`splashHoldMs`（默认 1.5 秒）；
-+ * 4. **整页一起溶解**：0.7 秒，花、软件名、文案同时变透明，露出底下的聊天页 ——
++ * 4. **整页一起溶解**：0.85 秒，花、软件名、文案同时变透明，露出底下的聊天页 ——
 + *    不是只有文字淡，是这一整层像玻璃一样化掉。
 + *
 + * 之所以砍掉第二段「用户背景图」：那条路反复出问题（图读不出来 / 画不出来 / 尺寸对不上），
@@ -6973,49 +6974,53 @@ index 0000000..59cdb16
 +    val gapIconBrand = display.splashGapIconBrandDp.coerceIn(0f, 96f).dp
 +    val gapBrandText = display.splashGapBrandTextDp.coerceIn(0f, 96f).dp
 +
-+    Column(
-+        modifier = modifier,
-+        horizontalAlignment = Alignment.CenterHorizontally,
-+        verticalArrangement = Arrangement.Center,
-+    ) {
++    // 花**钉在屏幕正中**，不参与整体居中。
++    //
++    // 这一点很关键：系统启动画面那朵花就在正中心，如果这里让「花 + 两行字」整体居中，
++    // 花会被顶到中心偏上，跟系统那帧错开一点 —— 切过来的那一两帧就会看到两朵花叠在一起。
++    // 现在花固定在中心，字从它下沿往下排，两帧的花完全重合。
++    Box(modifier = modifier, contentAlignment = Alignment.Center) {
 +        Image(
 +            painter = painterResource(R.drawable.splash_flower),
 +            contentDescription = null,
 +            modifier = Modifier.size(iconSize),
 +        )
 +
-+        Spacer(modifier = Modifier.size(gapIconBrand))
-+
-+        // 软件名：固定内容，第一帧就在，不参与浮现
-+        Text(
-+            text = SPLASH_BRAND,
-+            style = TextStyle(
-+                color = Color.White,
-+                fontSize = display.splashBrandSizeSp.coerceIn(12f, 40f).sp,
-+                letterSpacing = 2.sp,
-+                fontWeight = FontWeight.Normal,
-+                fontFamily = FontFamily.Serif,
-+                shadow = SplashTextShadow,
-+            ),
-+        )
-+
-+        if (display.splashText.isNotBlank()) {
-+            Spacer(modifier = Modifier.size(gapBrandText))
++        Column(
++            modifier = Modifier.offset(y = iconSize / 2 + gapIconBrand),
++            horizontalAlignment = Alignment.CenterHorizontally,
++        ) {
++            // 软件名：固定内容，第一帧就在，不参与浮现
 +            Text(
-+                text = display.splashText,
++                text = SPLASH_BRAND,
 +                style = TextStyle(
-+                    color = resolvedTextColor,
-+                    fontSize = display.splashTextSizeSp.coerceIn(10f, 48f).sp,
-+                    letterSpacing = display.splashTextLetterSpacingSp.coerceIn(0f, 16f).sp,
-+                    fontWeight = FontWeight(display.splashTextWeight.coerceIn(100, 900)),
-+                    fontFamily = fontFamily,
++                    color = Color.White,
++                    fontSize = display.splashBrandSizeSp.coerceIn(12f, 40f).sp,
++                    letterSpacing = 2.sp,
++                    fontWeight = FontWeight.Normal,
++                    fontFamily = FontFamily.Serif,
 +                    shadow = SplashTextShadow,
 +                ),
-+                modifier = Modifier.graphicsLayer {
-+                    alpha = textAlpha
-+                    translationY = textShift
-+                },
 +            )
++
++            if (display.splashText.isNotBlank()) {
++                Spacer(modifier = Modifier.size(gapBrandText))
++                Text(
++                    text = display.splashText,
++                    style = TextStyle(
++                        color = resolvedTextColor,
++                        fontSize = display.splashTextSizeSp.coerceIn(10f, 48f).sp,
++                        letterSpacing = display.splashTextLetterSpacingSp.coerceIn(0f, 16f).sp,
++                        fontWeight = FontWeight(display.splashTextWeight.coerceIn(100, 900)),
++                        fontFamily = fontFamily,
++                        shadow = SplashTextShadow,
++                    ),
++                    modifier = Modifier.graphicsLayer {
++                        alpha = textAlpha
++                        translationY = textShift
++                    },
++                )
++            }
 +        }
 +    }
 +}
@@ -7047,7 +7052,7 @@ index 0000000..59cdb16
 +            waited += 16
 +        }
 +        withFrameNanos { }
-+        screenAlpha.animateTo(0f, tween(durationMillis = 700, easing = FastOutSlowInEasing))
++        screenAlpha.animateTo(0f, tween(durationMillis = 850, easing = FastOutSlowInEasing))
 +        onFinished()
 +    }
 +
