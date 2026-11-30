@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-index bef7871..de4740b 100644
+index bef7871..b6e5c76 100644
 --- a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-@@ -1,220 +1,250 @@
+@@ -1,220 +1,252 @@
 -package me.rerere.rikkahub
 -
 -import android.annotation.SuppressLint
@@ -145,6 +145,7 @@ index bef7871..de4740b 100644
 +import androidx.compose.runtime.SideEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.semantics.semantics
@@ -177,8 +178,9 @@ index bef7871..de4740b 100644
 +import me.rerere.rikkahub.data.event.AppEvent
 +import me.rerere.rikkahub.data.event.AppEventBus
 +import me.rerere.rikkahub.ui.activity.SafeModeActivity
++import kotlinx.coroutines.delay
 +import me.rerere.rikkahub.ui.components.splash.AppSplashGate
-+import me.rerere.rikkahub.ui.components.splash.AppSplashScreen
++import me.rerere.rikkahub.ui.components.splash.AppSplashHost
 +import me.rerere.rikkahub.ui.components.ui.TTSController
 +import me.rerere.rikkahub.ui.context.LocalASRState
 +import me.rerere.rikkahub.ui.context.LocalNavController
@@ -455,7 +457,7 @@ index bef7871..de4740b 100644
          val destination = when (intent.action) {
              ACTION_TRANSLATE -> Screen.Translator
              Intent.ACTION_SEND -> Screen.ShareHandler(
-@@ -228,507 +258,587 @@ class RouteActivity : ComponentActivity() {
+@@ -228,507 +260,596 @@ class RouteActivity : ComponentActivity() {
          }
          if (destination != null && backStack.lastOrNull() != destination) {
              backStack.add(destination)
@@ -1508,13 +1510,18 @@ index bef7871..de4740b 100644
 +}
 +
 +/**
-+ * 开屏图层：自己读一次显示设置，决定放不放，然后交给 [AppSplashScreen]。
++ * 开屏图层：自己读一次显示设置，决定放不放，然后交给 [AppSplashHost]。
 + *
 + * 单独抽成一个 composable 是为了让 `settingsFlow` 的订阅只在这个小作用域里，
 + * 不会因为「设置变了」把整个 `AppRoutes()` 一起重组。
 + *
-+ * 用户关掉「启动时播放」时这里什么都不渲染，也不会回调 [onFinished] ——
-+ * 外面那个 `splashPlaying` 保持 true 并无副作用，只是每次重组多判断一次布尔值。
++ * 关键点是**等一下**：`settingsFlow` 的初始值是 `Settings.dummy()`（`init = true`），冷启动时
++ * Compose 第一次组合几乎一定早于 DataStore 读完。要是直接拿 dummy 去渲染，用户看到的永远是
++ * 「黑底 + 默认文字」，自己选的图不会出现 —— 这就是「选了图却一片黑」那个 bug。
++ *
++ * 所以这里等 `settings.init` 变 false（真实数据到位）才把 display 交出去，
++ * 这期间 [AppSplashHost] 只铺一块同色黑底，视觉上跟开屏第一帧连续。
++ * 最多等 1.2 秒，超时就用当前值硬着头皮播，绝不无限黑屏。
 + */
 +@Composable
 +private fun AppSplashLayer(
@@ -1522,13 +1529,17 @@ index bef7871..de4740b 100644
 +    onFinished: () -> Unit,
 +) {
 +    val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
-+    val display = settings.displaySetting
-+    if (display.splashEnabled) {
-+        AppSplashScreen(display = display, onFinished = onFinished)
-+    } else {
-+        // 用户关了开屏：直接把外面这层摘掉，别让它一直挂在组合里
-+        LaunchedEffect(Unit) { onFinished() }
++    // 超时兜底：万一 DataStore 读得特别慢，也不能一直黑着
++    val timedOut = remember { mutableStateOf(false) }
++    LaunchedEffect(Unit) {
++        delay(1200)
++        timedOut.value = true
 +    }
++    val loaded = !settings.init || timedOut.value
++    AppSplashHost(
++        display = settings.displaySetting.takeIf { loaded },
++        onFinished = onFinished,
++    )
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/data/datastore/DecorPreset.kt b/app/src/main/java/me/rerere/rikkahub/data/datastore/DecorPreset.kt
 new file mode 100644
@@ -6759,10 +6770,10 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..699d44a
+index 0000000..ceeb489
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,250 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
@@ -6986,6 +6997,31 @@ index 0000000..699d44a
 +                )
 +            }
 +        }
++    }
++}
++
++/**
++ * 开屏的入口：先把「设置还没读出来」这一段挡住，再按真实设置决定放什么。
++ *
++ * 为什么必须有这一段：`settingsFlow` 的初始值是 `Settings.dummy()`，冷启动时 Compose 第一次
++ * 组合几乎一定早于 DataStore 读完。那时候 `splashImage` 是空字符串、`splashImageMode` 是默认的
++ * `ICON` —— 直接拿它去渲染，用户看到的就是「黑底 + 默认文字」，自己选的图根本没出现。
++ * 更糟的是动画只会跑一次：等真实设置晚一步到达时，`fullScreen` 从 false 翻成 true，
++ * 但背景那层淡入动画早就在 `ICON` 分支里被跳过了，图片的 alpha 还停在 0，看上去还是一片黑。
++ *
++ * 所以这里 [display] 为 null 时只铺一块同色黑底（视觉上跟开屏第一帧连续，不会闪白），
++ * 等调用方把设置读出来再接手。等待上限由调用方控制，不会无限黑屏。
++ */
++@Composable
++fun AppSplashHost(
++    display: DisplaySetting?,
++    onFinished: () -> Unit,
++) {
++    when {
++        display == null -> Box(modifier = Modifier.fillMaxSize().background(SplashBackground))
++        display.splashEnabled -> AppSplashScreen(display = display, onFinished = onFinished)
++        // 用户关了开屏：直接把外面这层摘掉，别让它一直挂在组合里
++        else -> LaunchedEffect(Unit) { onFinished() }
 +    }
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/ui/ColorPickerDialog.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/ui/ColorPickerDialog.kt
