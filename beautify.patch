@@ -1907,7 +1907,7 @@ index 0000000..95153bc
 +    }
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
-index 205e822..b1251db 100644
+index 205e822..fd1ddfb 100644
 --- a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 @@ -144,6 +144,11 @@ class SettingsStore(
@@ -2116,7 +2116,7 @@ index 205e822..b1251db 100644
      val showTokenUsage: Boolean = true,
      val showThinkingContent: Boolean = true,
      val autoCloseThinking: Boolean = true,
-@@ -642,8 +788,194 @@ data class DisplaySetting(
+@@ -642,8 +788,197 @@ data class DisplaySetting(
      val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
      val chatCustomFontPath: String = "",
      val chatCustomFontName: String = "",
@@ -2243,8 +2243,11 @@ index 205e822..b1251db 100644
 +    val splashEnabled: Boolean = true,
 +    // 开屏图：空字符串 = 用 App 自己的图标；静态图 / GIF / 动态 WebP 都支持
 +    val splashImage: String = "",
-+    // 开屏图怎么摆：ICON = 居中一块 150dp；COVER = 铺满全屏居中裁剪
++    // 开屏图的摆法：ICON = 居中一块 150dp；COVER = 铺满全屏居中裁剪
 +    val splashImageMode: SplashImageMode = SplashImageMode.ICON,
++    // 开屏底色（0xAARRGGBB）。默认浅紫，跟那朵百合的主色接近；
++    // 文字颜色没单独选时会按这个底色的明暗自动挑深色 / 浅色
++    val splashBackgroundColor: Long = 0xFFEDE7F6L,
 +    // 铺满全屏时压在图上的暗色遮罩浓度（0f..0.85f），保证文字能看清
 +    val splashScrimAlpha: Float = 0.3f,
 +    // 开屏图下面那行字：空字符串 = 不显示
@@ -6770,10 +6773,10 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..ceeb489
+index 0000000..a2a2b04
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,289 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
@@ -6792,14 +6795,17 @@ index 0000000..ceeb489
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.fillMaxSize
 +import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.CircleShape
 +import androidx.compose.material3.Text
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.remember
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.luminance
 +import androidx.compose.ui.input.pointer.pointerInput
 +import androidx.compose.ui.layout.ContentScale
 +import androidx.compose.ui.platform.LocalContext
@@ -6846,11 +6852,19 @@ index 0000000..ceeb489
 +    }
 +}
 +
-+/** 开屏底色：固定的深色（不跟主题走）——浅色主题下铺白底会把深色图标和光晕全吃掉 */
-+private val SplashBackground = Color(0xFF0B0B0E)
++/**
++ * 开屏底色的默认值：浅紫，跟那朵百合的主色接近。
++ *
++ * 和 `DisplaySetting.splashBackgroundColor` 的默认值必须是同一个数：设置还没读出来的时候
++ * （见 [AppSplashHost]）先铺这个色，等真值到了再换成用户自己选的，中间不会跳一下。
++ */
++private val SplashBackgroundDefault = Color(0xFFEDE7F6)
 +
-+/** 开屏那行字的默认颜色：比纯白柔一点，避免在深底上刺眼 */
-+private val SplashTextColor = Color(0xFFE9E9EF)
++/** 深色底上的文字色：比纯白柔一点 */
++private val SplashTextColorOnDark = Color(0xFFE9E9EF)
++
++/** 浅色底上的文字色：偏墨的深灰，不用纯黑，免得在浅紫上太硬 */
++private val SplashTextColorOnLight = Color(0xFF2A2730)
 +
 +/** 居中图标模式下，图案占的方块边长 */
 +private val SplashIconSize = 150.dp
@@ -6868,7 +6882,9 @@ index 0000000..ceeb489
 + *   再加一层可调浓度的暗色遮罩（[DisplaySetting.splashScrimAlpha]）保证文字读得清。
 + *   整屏图用弹簧弹一下会晃眼，所以这一档用线性缓推，时间也拉长一点。
 + *
-+ * 文字的一切（内容 / 字号 / 字距 / 颜色 / 字重 / 字体）都从 [DisplaySetting] 读，能自定义到和别处一致。
++ * 底色走 [DisplaySetting.splashBackgroundColor]（默认浅紫），文字颜色没单选时按底色的明暗
++ * 自动挑深色 / 浅色 —— 换了底色不用再去手动调文字，读得清这件事不该让用户操心。
++ *
 + * 图片走 `AsyncImage` 而不是 `Image`：项目的 `ImageLoader` 里已经注册了 `AnimatedImageDecoder`，
 + * 所以 GIF / 动态 WebP 直接就能播，不用为开屏另做一套解码。
 + */
@@ -6886,6 +6902,14 @@ index 0000000..ceeb489
 +    val hasCustomImage = imageFile != null && imageFile.isFile
 +    // 没选图时不管选的是哪一档，都退回「居中 App 图标」
 +    val fullScreen = hasCustomImage && display.splashImageMode == SplashImageMode.COVER
++
++    val backgroundColor = remember(display.splashBackgroundColor) {
++        Color(display.splashBackgroundColor)
++    }
++    // 底色明暗决定文字默认色：浅底用深字，深底用浅字
++    val lightBackground = backgroundColor.luminance() > 0.5f
++    val resolvedTextColor = display.splashTextColor?.let { Color(it) }
++        ?: if (lightBackground) SplashTextColorOnLight else SplashTextColorOnDark
 +
 +    val fontFamily = remember(display.splashTextFont, display.uiCustomFontPath) {
 +        resolveFontFamily(context, display.splashTextFont, display.uiCustomFontPath)
@@ -6907,7 +6931,7 @@ index 0000000..ceeb489
 +        launch { textShift.animateTo(0f, tween(durationMillis = 680, easing = FastOutSlowInEasing)) }
 +        if (fullScreen) {
 +            launch { bgAlpha.animateTo(1f, tween(durationMillis = 700, easing = LinearOutSlowInEasing)) }
-+            bgScale.animateTo(1f, tween(durationMillis = 1100, easing = LinearOutSlowInEasing))
++            bgScale.animateTo(1f, tween(durationMillis = 1000, easing = LinearOutSlowInEasing))
 +        } else {
 +            launch { iconAlpha.animateTo(1f, tween(durationMillis = 620, easing = LinearOutSlowInEasing)) }
 +            iconScale.animateTo(
@@ -6915,7 +6939,8 @@ index 0000000..ceeb489
 +                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
 +            )
 +        }
-+        delay(200)
++        // 图案完全清晰之后多停一会儿：原来只停 200ms，好看的那一段一闪就过
++        delay(450)
 +        screenAlpha.animateTo(0f, tween(durationMillis = 320, easing = FastOutLinearInEasing))
 +        onFinished()
 +    }
@@ -6923,7 +6948,7 @@ index 0000000..ceeb489
 +    Box(
 +        modifier = Modifier
 +            .fillMaxSize()
-+            .background(SplashBackground)
++            .background(backgroundColor)
 +            .graphicsLayer { alpha = screenAlpha.value }
 +            // 开屏这一秒多里吃掉所有点击，别让手快点到下面已经就绪的界面
 +            .pointerInput(Unit) { detectTapGestures { } },
@@ -6966,26 +6991,43 @@ index 0000000..ceeb489
 +                        alpha = iconAlpha.value
 +                    }
 +
-+                if (hasCustomImage) {
-+                    AsyncImage(
-+                        model = imageFile,
-+                        contentDescription = null,
-+                        contentScale = ContentScale.Fit,
-+                        modifier = iconModifier,
-+                    )
-+                } else {
-+                    Image(
-+                        painter = painterResource(R.mipmap.ic_launcher_foreground),
-+                        contentDescription = null,
-+                        modifier = iconModifier,
-+                    )
++                Box(contentAlignment = Alignment.Center) {
++                    // 浅色底 + 默认那朵白色小花会糊成一片：垫一层深色圆盘，
++                    // 看起来还是那个 App 图标。深色底不加（跟默认的黑底逐像素一致）
++                    if (lightBackground && !hasCustomImage) {
++                        Box(
++                            modifier = Modifier
++                                .size(112.dp)
++                                .graphicsLayer {
++                                    scaleX = iconScale.value
++                                    scaleY = iconScale.value
++                                    alpha = iconAlpha.value
++                                }
++                                .clip(CircleShape)
++                                .background(Color.Black.copy(alpha = 0.62f))
++                        )
++                    }
++                    if (hasCustomImage) {
++                        AsyncImage(
++                            model = imageFile,
++                            contentDescription = null,
++                            contentScale = ContentScale.Fit,
++                            modifier = iconModifier,
++                        )
++                    } else {
++                        Image(
++                            painter = painterResource(R.mipmap.ic_launcher_foreground),
++                            contentDescription = null,
++                            modifier = iconModifier,
++                        )
++                    }
 +                }
 +            }
 +
 +            if (display.splashText.isNotBlank()) {
 +                Text(
 +                    text = display.splashText,
-+                    color = display.splashTextColor?.let { Color(it) } ?: SplashTextColor,
++                    color = resolvedTextColor,
 +                    fontSize = display.splashTextSizeSp.coerceIn(10f, 48f).sp,
 +                    letterSpacing = display.splashTextLetterSpacingSp.coerceIn(0f, 16f).sp,
 +                    fontWeight = FontWeight(display.splashTextWeight.coerceIn(100, 900)),
@@ -7005,12 +7047,12 @@ index 0000000..ceeb489
 + *
 + * 为什么必须有这一段：`settingsFlow` 的初始值是 `Settings.dummy()`，冷启动时 Compose 第一次
 + * 组合几乎一定早于 DataStore 读完。那时候 `splashImage` 是空字符串、`splashImageMode` 是默认的
-+ * `ICON` —— 直接拿它去渲染，用户看到的就是「黑底 + 默认文字」，自己选的图根本没出现。
++ * `ICON` —— 直接拿它去渲染，用户看到的就是「默认底色 + 默认文字」，自己选的图根本没出现。
 + * 更糟的是动画只会跑一次：等真实设置晚一步到达时，`fullScreen` 从 false 翻成 true，
-+ * 但背景那层淡入动画早就在 `ICON` 分支里被跳过了，图片的 alpha 还停在 0，看上去还是一片黑。
++ * 但背景那层淡入动画早就在 `ICON` 分支里被跳过了，图片的 alpha 还停在 0。
 + *
-+ * 所以这里 [display] 为 null 时只铺一块同色黑底（视觉上跟开屏第一帧连续，不会闪白），
-+ * 等调用方把设置读出来再接手。等待上限由调用方控制，不会无限黑屏。
++ * 所以这里 [display] 为 null 时只铺一块默认底色的纯色（跟开屏第一帧同色，视觉上连续，不会闪白），
++ * 等调用方把设置读出来再接手。等待上限由调用方控制，不会无限空屏。
 + */
 +@Composable
 +fun AppSplashHost(
@@ -7018,7 +7060,7 @@ index 0000000..ceeb489
 +    onFinished: () -> Unit,
 +) {
 +    when {
-+        display == null -> Box(modifier = Modifier.fillMaxSize().background(SplashBackground))
++        display == null -> Box(modifier = Modifier.fillMaxSize().background(SplashBackgroundDefault))
 +        display.splashEnabled -> AppSplashScreen(display = display, onFinished = onFinished)
 +        // 用户关了开屏：直接把外面这层摘掉，别让它一直挂在组合里
 +        else -> LaunchedEffect(Unit) { onFinished() }
@@ -13957,10 +13999,10 @@ index 0000000..91ec317
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt
 new file mode 100644
-index 0000000..4d06a76
+index 0000000..63d97e3
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,685 @@
 +package me.rerere.rikkahub.ui.pages.setting
 +
 +import android.content.Context
@@ -14027,6 +14069,9 @@ index 0000000..4d06a76
 +import me.rerere.rikkahub.ui.theme.CustomColors
 +import me.rerere.rikkahub.utils.plus
 +import org.koin.androidx.compose.koinViewModel
++
++/** 开屏底色的默认值（浅紫），必须和 DisplaySetting.splashBackgroundColor 的默认值一致 */
++private const val DEFAULT_SPLASH_BG = 0xFFEDE7F6L
 +
 +/** 开屏图案的两种摆法 */
 +private val SPLASH_IMAGE_MODES = listOf(
@@ -14095,6 +14140,7 @@ index 0000000..4d06a76
 +    var showTextDialog by remember { mutableStateOf(false) }
 +    var textDraft by remember { mutableStateOf("") }
 +    var showColorPicker by remember { mutableStateOf(false) }
++    var showBackgroundColorPicker by remember { mutableStateOf(false) }
 +
 +    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 +    val splashPath = displaySetting.splashImage
@@ -14198,6 +14244,48 @@ index 0000000..4d06a76
 +                                        }
 +                                    ) {
 +                                        Text("用回图标")
++                                    }
++                                }
++                            }
++                        },
++                    )
++
++                    item(
++                        headlineContent = { Text("底色") },
++                        supportingContent = {
++                            Text(
++                                if (displaySetting.splashBackgroundColor == DEFAULT_SPLASH_BG) {
++                                    "现在用默认的浅紫，跟那朵百合的主色接近"
++                                } else {
++                                    "自定义底色。文字没单独选色时，会按底色的明暗自动挑深色或浅色"
++                                }
++                            )
++                        },
++                        trailingContent = {
++                            Row(
++                                verticalAlignment = Alignment.CenterVertically,
++                                horizontalArrangement = Arrangement.spacedBy(4.dp),
++                            ) {
++                                Box(
++                                    modifier = Modifier
++                                        .size(28.dp)
++                                        .clip(CircleShape)
++                                        .background(Color(displaySetting.splashBackgroundColor))
++                                )
++                                TextButton(onClick = { showBackgroundColorPicker = true }) {
++                                    Text("选颜色")
++                                }
++                                if (displaySetting.splashBackgroundColor != DEFAULT_SPLASH_BG) {
++                                    TextButton(
++                                        onClick = {
++                                            updateDisplaySetting(
++                                                displaySetting.copy(
++                                                    splashBackgroundColor = DEFAULT_SPLASH_BG
++                                                )
++                                            )
++                                        }
++                                    ) {
++                                        Text("恢复默认")
 +                                    }
 +                                }
 +                            }
@@ -14506,6 +14594,34 @@ index 0000000..4d06a76
 +                TextButton(onClick = { showTextDialog = false }) {
 +                    Text("取消")
 +                }
++            },
++        )
++    }
++
++    if (showBackgroundColorPicker) {
++        ColorPickerDialog(
++            title = "开屏底色",
++            initialColor = displaySetting.splashBackgroundColor,
++            fallbackColor = Color(DEFAULT_SPLASH_BG),
++            recentColors = displaySetting.recentColors,
++            onRecentColorsChange = {
++                updateDisplaySetting(displaySetting.copy(recentColors = it))
++            },
++            onDismiss = { showBackgroundColorPicker = false },
++            onConfirm = { color ->
++                updateDisplaySetting(
++                    displaySetting.copy(
++                        // 底色强制不透明：透出来的会是主界面，不是「淡一点的开屏」
++                        splashBackgroundColor = color or 0xFF000000L,
++                        recentColors = pushRecentColor(displaySetting.recentColors, color),
++                    )
++                )
++                showBackgroundColorPicker = false
++            },
++            canReset = displaySetting.splashBackgroundColor != DEFAULT_SPLASH_BG,
++            onReset = {
++                updateDisplaySetting(displaySetting.copy(splashBackgroundColor = DEFAULT_SPLASH_BG))
++                showBackgroundColorPicker = false
 +            },
 +        )
 +    }
