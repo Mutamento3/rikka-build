@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-index bef7871..5910fe0 100644
+index bef7871..de4740b 100644
 --- a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
 @@ -1,220 +1,250 @@
@@ -455,7 +455,7 @@ index bef7871..5910fe0 100644
          val destination = when (intent.action) {
              ACTION_TRANSLATE -> Screen.Translator
              Intent.ACTION_SEND -> Screen.ShareHandler(
-@@ -228,507 +258,591 @@ class RouteActivity : ComponentActivity() {
+@@ -228,507 +258,587 @@ class RouteActivity : ComponentActivity() {
          }
          if (destination != null && backStack.lastOrNull() != destination) {
              backStack.add(destination)
@@ -1524,11 +1524,7 @@ index bef7871..5910fe0 100644
 +    val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
 +    val display = settings.displaySetting
 +    if (display.splashEnabled) {
-+        AppSplashScreen(
-+            image = display.splashImage,
-+            text = display.splashText,
-+            onFinished = onFinished,
-+        )
++        AppSplashScreen(display = display, onFinished = onFinished)
 +    } else {
 +        // 用户关了开屏：直接把外面这层摘掉，别让它一直挂在组合里
 +        LaunchedEffect(Unit) { onFinished() }
@@ -1900,7 +1896,7 @@ index 0000000..95153bc
 +    }
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
-index 205e822..206d402 100644
+index 205e822..b1251db 100644
 --- a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 @@ -144,6 +144,11 @@ class SettingsStore(
@@ -1961,10 +1957,27 @@ index 205e822..206d402 100644
      val webServerEnabled: Boolean = false,
      val webServerPort: Int = 8080,
      val webServerJwtEnabled: Boolean = false,
-@@ -595,6 +618,16 @@ enum class ChatFontFamily {
+@@ -595,6 +618,33 @@ enum class ChatFontFamily {
      CUSTOM,
  }
  
++/**
++ * 开屏图案的显示方式。
++ *
++ * - [ICON]：居中显示一块（150dp），跟 App 图标那个位置一样，适合透明底的花 / 图案；
++ * - [COVER]：铺满整个屏幕并居中裁剪，适合整张插画当开屏背景（下面会压一层可调的暗色遮罩）。
++ *
++ * 默认 [ICON]，跟第一版开屏逐像素一致；选了整张图觉得被塞成一个方块时切到 [COVER] 就好。
++ */
++@Serializable
++enum class SplashImageMode {
++    @SerialName("icon")
++    ICON,
++
++    @SerialName("cover")
++    COVER,
++}
++
 +/**
 + * 字体库条目：name 是导入时的显示名，relativePath 是相对 filesDir 的字体文件路径。
 + * chatCustomFontPath 指向其中一条时就是正在使用的字体。
@@ -1978,7 +1991,7 @@ index 205e822..206d402 100644
  @Serializable
  enum class BackgroundEffectType {
      @SerialName("blur")
-@@ -604,17 +637,113 @@ enum class BackgroundEffectType {
+@@ -604,17 +654,113 @@ enum class BackgroundEffectType {
      GLASS,
  }
  
@@ -2092,7 +2105,7 @@ index 205e822..206d402 100644
      val showTokenUsage: Boolean = true,
      val showThinkingContent: Boolean = true,
      val autoCloseThinking: Boolean = true,
-@@ -642,8 +771,180 @@ data class DisplaySetting(
+@@ -642,8 +788,194 @@ data class DisplaySetting(
      val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
      val chatCustomFontPath: String = "",
      val chatCustomFontName: String = "",
@@ -2219,8 +2232,22 @@ index 205e822..206d402 100644
 +    val splashEnabled: Boolean = true,
 +    // 开屏图：空字符串 = 用 App 自己的图标；静态图 / GIF / 动态 WebP 都支持
 +    val splashImage: String = "",
++    // 开屏图怎么摆：ICON = 居中一块 150dp；COVER = 铺满全屏居中裁剪
++    val splashImageMode: SplashImageMode = SplashImageMode.ICON,
++    // 铺满全屏时压在图上的暗色遮罩浓度（0f..0.85f），保证文字能看清
++    val splashScrimAlpha: Float = 0.3f,
 +    // 开屏图下面那行字：空字符串 = 不显示
 +    val splashText: String = "Eternity",
++    // 开屏文字的字号（sp，10..48）
++    val splashTextSizeSp: Float = 15f,
++    // 开屏文字的字距（sp，0..16）：原来写死的 4sp 拆出来做成可调
++    val splashTextLetterSpacingSp: Float = 4f,
++    // 开屏文字的颜色，null = 默认那个偏柔的白
++    val splashTextColor: Long? = null,
++    // 开屏文字的字重（100..900，默认 300 Light）
++    val splashTextWeight: Int = 300,
++    // 开屏文字的字体：DEFAULT / SERIF / MONOSPACE 三档，CUSTOM 时用「界面字体」选的那个自定义字体文件
++    val splashTextFont: ChatFontFamily = ChatFontFamily.DEFAULT,
 +    // 背景图是否叠加主题色遮罩（保证文字可读）：输入框 / 侧边栏 / 用户气泡 / AI 气泡共用这一个开关
 +    val backgroundImageTint: Boolean = true,
 +    // 界面材质：纯色 / 磨砂玻璃 / 液态玻璃，SOLID 与原来完全一致
@@ -6732,10 +6759,10 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..c6238b6
+index 0000000..699d44a
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,225 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
@@ -6764,6 +6791,7 @@ index 0000000..c6238b6
 +import androidx.compose.ui.graphics.graphicsLayer
 +import androidx.compose.ui.input.pointer.pointerInput
 +import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.platform.LocalContext
 +import androidx.compose.ui.res.painterResource
 +import androidx.compose.ui.text.font.FontWeight
 +import androidx.compose.ui.unit.dp
@@ -6773,6 +6801,9 @@ index 0000000..c6238b6
 +import kotlinx.coroutines.delay
 +import kotlinx.coroutines.launch
 +import me.rerere.rikkahub.R
++import me.rerere.rikkahub.data.datastore.DisplaySetting
++import me.rerere.rikkahub.data.datastore.SplashImageMode
++import me.rerere.rikkahub.ui.theme.resolveFontFamily
 +
 +/**
 + * 开屏动画的「这一次要不要放」判断。
@@ -6807,8 +6838,11 @@ index 0000000..c6238b6
 +/** 开屏底色：固定的深色（不跟主题走）——浅色主题下铺白底会把深色图标和光晕全吃掉 */
 +private val SplashBackground = Color(0xFF0B0B0E)
 +
-+/** 开屏那行字的颜色：比纯白柔一点，避免在深底上刺眼 */
++/** 开屏那行字的默认颜色：比纯白柔一点，避免在深底上刺眼 */
 +private val SplashTextColor = Color(0xFFE9E9EF)
++
++/** 居中图标模式下，图案占的方块边长 */
++private val SplashIconSize = 150.dp
 +
 +/**
 + * 全屏开屏图层。
@@ -6817,90 +6851,134 @@ index 0000000..c6238b6
 + * `Box`，开屏播的时候主界面已经在底下完成组合和初始化了，淡出时直接露出就绪的界面，
 + * 不会出现「开屏结束 → 再白等一次首页」的情况。
 + *
-+ * 动画序列：
-+ * 1. 图标从 86% 放大到 100% + 淡入（弹簧，稍微回弹一点点，不夸张）；
-+ * 2. 那行字同时淡入，并从下方 12dp 往上浮到位；
-+ * 3. 停 300ms，让人看清；
-+ * 4. 整屏 320ms 淡出，回调 [onFinished] 让调用方把这一层摘掉。
++ * 图案有两种摆法（[DisplaySetting.splashImageMode]）：
++ * - `ICON`（默认）：居中一块 [SplashIconSize]，图案从 86% 放大到 100% + 淡入，适合透明底的花；
++ * - `COVER`：整张图铺满屏幕、居中裁剪，配一个从 108% 缓慢推近到 100% 的「缓推」镜头，
++ *   再加一层可调浓度的暗色遮罩（[DisplaySetting.splashScrimAlpha]）保证文字读得清。
++ *   整屏图用弹簧弹一下会晃眼，所以这一档用线性缓推，时间也拉长一点。
 + *
-+ * [image] 是用户自己选的图（绝对路径），空字符串或文件不存在时退回 App 图标。
-+ * 走 `AsyncImage` 而不是 `Image`：项目的 `ImageLoader` 里已经注册了 `AnimatedImageDecoder`，
++ * 文字的一切（内容 / 字号 / 字距 / 颜色 / 字重 / 字体）都从 [DisplaySetting] 读，能自定义到和别处一致。
++ * 图片走 `AsyncImage` 而不是 `Image`：项目的 `ImageLoader` 里已经注册了 `AnimatedImageDecoder`，
 + * 所以 GIF / 动态 WebP 直接就能播，不用为开屏另做一套解码。
 + */
 +@Composable
 +fun AppSplashScreen(
-+    image: String,
-+    text: String,
++    display: DisplaySetting,
 +    onFinished: () -> Unit,
 +) {
++    val context = LocalContext.current
++
++    // 只在路径变化时重建 File，避免每帧新建对象
++    val imageFile = remember(display.splashImage) {
++        display.splashImage.takeIf { it.isNotBlank() }?.let { File(it) }
++    }
++    val hasCustomImage = imageFile != null && imageFile.isFile
++    // 没选图时不管选的是哪一档，都退回「居中 App 图标」
++    val fullScreen = hasCustomImage && display.splashImageMode == SplashImageMode.COVER
++
++    val fontFamily = remember(display.splashTextFont, display.uiCustomFontPath) {
++        resolveFontFamily(context, display.splashTextFont, display.uiCustomFontPath)
++    }
++
++    val screenAlpha = remember { Animatable(1f) }
++    // 居中图标用的一对
 +    val iconAlpha = remember { Animatable(0f) }
 +    val iconScale = remember { Animatable(0.86f) }
++    // 全屏背景用的一对（缓推 + 淡入）
++    val bgAlpha = remember { Animatable(0f) }
++    val bgScale = remember { Animatable(1.08f) }
++    // 文字用的一对
 +    val textAlpha = remember { Animatable(0f) }
 +    val textShift = remember { Animatable(12f) }
-+    val screenAlpha = remember { Animatable(1f) }
 +
 +    LaunchedEffect(Unit) {
-+        launch { iconAlpha.animateTo(1f, tween(durationMillis = 620, easing = LinearOutSlowInEasing)) }
 +        launch { textAlpha.animateTo(1f, tween(durationMillis = 520, easing = LinearOutSlowInEasing)) }
 +        launch { textShift.animateTo(0f, tween(durationMillis = 680, easing = FastOutSlowInEasing)) }
-+        iconScale.animateTo(
-+            targetValue = 1f,
-+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
-+        )
-+        delay(300)
++        if (fullScreen) {
++            launch { bgAlpha.animateTo(1f, tween(durationMillis = 700, easing = LinearOutSlowInEasing)) }
++            bgScale.animateTo(1f, tween(durationMillis = 1100, easing = LinearOutSlowInEasing))
++        } else {
++            launch { iconAlpha.animateTo(1f, tween(durationMillis = 620, easing = LinearOutSlowInEasing)) }
++            iconScale.animateTo(
++                targetValue = 1f,
++                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
++            )
++        }
++        delay(200)
 +        screenAlpha.animateTo(0f, tween(durationMillis = 320, easing = FastOutLinearInEasing))
 +        onFinished()
 +    }
-+
-+    // 只在路径变化时重建 File，避免每帧新建对象
-+    val imageFile = remember(image) {
-+        image.takeIf { it.isNotBlank() }?.let { File(it) }
-+    }
-+    val useCustomImage = imageFile != null && imageFile.isFile
 +
 +    Box(
 +        modifier = Modifier
 +            .fillMaxSize()
 +            .background(SplashBackground)
 +            .graphicsLayer { alpha = screenAlpha.value }
-+            // 开屏这 1.5 秒里吃掉所有点击，别让手快点到下面已经就绪的界面
++            // 开屏这一秒多里吃掉所有点击，别让手快点到下面已经就绪的界面
 +            .pointerInput(Unit) { detectTapGestures { } },
 +        contentAlignment = Alignment.Center,
 +    ) {
++        if (fullScreen) {
++            AsyncImage(
++                model = imageFile,
++                contentDescription = null,
++                contentScale = ContentScale.Crop,
++                modifier = Modifier
++                    .fillMaxSize()
++                    .graphicsLayer {
++                        scaleX = bgScale.value
++                        scaleY = bgScale.value
++                        alpha = bgAlpha.value
++                    },
++            )
++            // 暗色遮罩：整张图当背景时文字容易糊在图里，压一层黑保证读得清
++            val scrim = display.splashScrimAlpha.coerceIn(0f, 0.85f)
++            if (scrim > 0f) {
++                Box(
++                    modifier = Modifier
++                        .fillMaxSize()
++                        .background(Color.Black.copy(alpha = scrim)),
++                )
++            }
++        }
++
 +        Column(
 +            horizontalAlignment = Alignment.CenterHorizontally,
 +            verticalArrangement = Arrangement.spacedBy(22.dp),
 +        ) {
-+            val iconModifier = Modifier
-+                .size(150.dp)
-+                .graphicsLayer {
-+                    scaleX = iconScale.value
-+                    scaleY = iconScale.value
-+                    alpha = iconAlpha.value
-+                }
++            if (!fullScreen) {
++                val iconModifier = Modifier
++                    .size(SplashIconSize)
++                    .graphicsLayer {
++                        scaleX = iconScale.value
++                        scaleY = iconScale.value
++                        alpha = iconAlpha.value
++                    }
 +
-+            if (useCustomImage) {
-+                AsyncImage(
-+                    model = imageFile,
-+                    contentDescription = null,
-+                    contentScale = ContentScale.Fit,
-+                    modifier = iconModifier,
-+                )
-+            } else {
-+                Image(
-+                    painter = painterResource(R.mipmap.ic_launcher_foreground),
-+                    contentDescription = null,
-+                    modifier = iconModifier,
-+                )
++                if (hasCustomImage) {
++                    AsyncImage(
++                        model = imageFile,
++                        contentDescription = null,
++                        contentScale = ContentScale.Fit,
++                        modifier = iconModifier,
++                    )
++                } else {
++                    Image(
++                        painter = painterResource(R.mipmap.ic_launcher_foreground),
++                        contentDescription = null,
++                        modifier = iconModifier,
++                    )
++                }
 +            }
 +
-+            if (text.isNotBlank()) {
++            if (display.splashText.isNotBlank()) {
 +                Text(
-+                    text = text,
-+                    color = SplashTextColor,
-+                    fontSize = 15.sp,
-+                    fontWeight = FontWeight.Light,
-+                    letterSpacing = 4.sp,
++                    text = display.splashText,
++                    color = display.splashTextColor?.let { Color(it) } ?: SplashTextColor,
++                    fontSize = display.splashTextSizeSp.coerceIn(10f, 48f).sp,
++                    letterSpacing = display.splashTextLetterSpacingSp.coerceIn(0f, 16f).sp,
++                    fontWeight = FontWeight(display.splashTextWeight.coerceIn(100, 900)),
++                    fontFamily = fontFamily,
 +                    modifier = Modifier.graphicsLayer {
 +                        alpha = textAlpha.value
 +                        translationY = textShift.value
@@ -13843,10 +13921,10 @@ index 0000000..91ec317
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt
 new file mode 100644
-index 0000000..f4f0a33
+index 0000000..4d06a76
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,611 @@
 +package me.rerere.rikkahub.ui.pages.setting
 +
 +import android.content.Context
@@ -13854,7 +13932,9 @@ index 0000000..f4f0a33
 +import androidx.activity.compose.rememberLauncherForActivityResult
 +import androidx.activity.result.PickVisualMediaRequest
 +import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.background
 +import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.PaddingValues
 +import androidx.compose.foundation.layout.Row
@@ -13863,11 +13943,16 @@ index 0000000..f4f0a33
 +import androidx.compose.foundation.layout.padding
 +import androidx.compose.foundation.layout.size
 +import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.shape.CircleShape
 +import androidx.compose.foundation.shape.RoundedCornerShape
 +import androidx.compose.material3.AlertDialog
 +import androidx.compose.material3.LargeFlexibleTopAppBar
 +import androidx.compose.material3.OutlinedTextField
 +import androidx.compose.material3.Scaffold
++import androidx.compose.material3.SegmentedButton
++import androidx.compose.material3.SegmentedButtonDefaults
++import androidx.compose.material3.SingleChoiceSegmentedButtonRow
++import androidx.compose.material3.Slider
 +import androidx.compose.material3.Switch
 +import androidx.compose.material3.Text
 +import androidx.compose.material3.TextButton
@@ -13881,6 +13966,7 @@ index 0000000..f4f0a33
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.input.nestedscroll.nestedScroll
 +import androidx.compose.ui.layout.ContentScale
 +import androidx.compose.ui.platform.LocalContext
@@ -13890,21 +13976,49 @@ index 0000000..f4f0a33
 +import com.dokar.sonner.ToastType
 +import java.io.File
 +import java.util.UUID
++import kotlin.math.roundToInt
 +import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.launch
 +import kotlinx.coroutines.withContext
++import me.rerere.rikkahub.data.datastore.ChatFontFamily
 +import me.rerere.rikkahub.data.datastore.DisplaySetting
++import me.rerere.rikkahub.data.datastore.SplashImageMode
 +import me.rerere.rikkahub.ui.components.nav.BackButton
 +import me.rerere.rikkahub.ui.components.ui.CardGroup
++import me.rerere.rikkahub.ui.components.ui.ColorPickerDialog
++import me.rerere.rikkahub.ui.components.ui.pushRecentColor
 +import me.rerere.rikkahub.ui.context.LocalToaster
 +import me.rerere.rikkahub.ui.theme.CustomColors
 +import me.rerere.rikkahub.utils.plus
 +import org.koin.androidx.compose.koinViewModel
 +
++/** 开屏图案的两种摆法 */
++private val SPLASH_IMAGE_MODES = listOf(
++    SplashImageMode.ICON to "居中",
++    SplashImageMode.COVER to "铺满全屏",
++)
++
++/** 开屏文字的字重五档（只取这五个常用的，不做 100..900 连续拖） */
++private val SPLASH_TEXT_WEIGHTS = listOf(
++    300 to "细",
++    400 to "常规",
++    500 to "中",
++    600 to "半粗",
++    700 to "粗",
++)
++
++/** 开屏文字的字体四档；CUSTOM 用「界面字体」里选的那个自定义字体文件 */
++private val SPLASH_TEXT_FONTS = listOf(
++    ChatFontFamily.DEFAULT to "默认",
++    ChatFontFamily.SERIF to "衬线",
++    ChatFontFamily.MONOSPACE to "等宽",
++    ChatFontFamily.CUSTOM to "自定义",
++)
++
 +/**
 + * 开屏动画页。
 + *
-+ * 只管三件事：开不开、用哪张图、图下面写什么字。
++ * 管四件事：开不开、用什么图怎么摆、图下面写什么字、字长什么样。
 + * 「什么时候放」不在这页控制 —— 那个逻辑写死在 `AppSplashGate` 里：
 + * 只有冷启动 + 从桌面图标点开才放，从后台切回来、从通知进来、从最近任务点回来都不放。
 + *
@@ -13944,9 +14058,11 @@ index 0000000..f4f0a33
 +    // 直接放的话每次输入都会触发一次整份设置写盘，光标位置也跟着跳
 +    var showTextDialog by remember { mutableStateOf(false) }
 +    var textDraft by remember { mutableStateOf("") }
++    var showColorPicker by remember { mutableStateOf(false) }
 +
 +    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 +    val splashPath = displaySetting.splashImage
++    val useFullScreen = displaySetting.splashImageMode == SplashImageMode.COVER
 +
 +    Scaffold(
 +        topBar = {
@@ -14051,6 +14167,75 @@ index 0000000..f4f0a33
 +                            }
 +                        },
 +                    )
++
++                    item(
++                        headlineContent = { Text("怎么摆") },
++                        supportingContent = {
++                            Text(
++                                if (splashPath.isBlank()) {
++                                    "居中：一块 150dp 的图案，适合透明底的花；铺满：整张图当背景。没选图时都是居中图标"
++                                } else if (useFullScreen) {
++                                    "铺满全屏：整张图当背景居中裁剪，慢慢推近，下面压一层遮罩"
++                                } else {
++                                    "居中：图案缩成 150dp 一块，整张长方图会变成一根竖条"
++                                }
++                            )
++                        },
++                    )
++                    item(
++                        headlineContent = {
++                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
++                                SPLASH_IMAGE_MODES.forEachIndexed { index, (mode, label) ->
++                                    SegmentedButton(
++                                        selected = displaySetting.splashImageMode == mode,
++                                        onClick = {
++                                            updateDisplaySetting(
++                                                displaySetting.copy(splashImageMode = mode)
++                                            )
++                                        },
++                                        shape = SegmentedButtonDefaults.itemShape(
++                                            index = index,
++                                            count = SPLASH_IMAGE_MODES.size,
++                                        ),
++                                    ) {
++                                        Text(label)
++                                    }
++                                }
++                            }
++                        },
++                    )
++
++                    // 遮罩只在「铺满全屏」时才有意义，不是那一档就不显示，免得看着一脸问号
++                    if (useFullScreen && splashPath.isNotBlank()) {
++                        item(
++                            headlineContent = { Text("背景遮罩浓度") },
++                            supportingContent = {
++                                Column {
++                                    Row(
++                                        modifier = Modifier.fillMaxWidth(),
++                                        verticalAlignment = Alignment.CenterVertically,
++                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
++                                    ) {
++                                        Slider(
++                                            value = displaySetting.splashScrimAlpha.coerceIn(0f, 0.85f),
++                                            onValueChange = {
++                                                updateDisplaySetting(
++                                                    displaySetting.copy(
++                                                        splashScrimAlpha = (it * 20).roundToInt() / 20f
++                                                    )
++                                                )
++                                            },
++                                            valueRange = 0f..0.85f,
++                                            steps = 16,
++                                            modifier = Modifier.weight(1f),
++                                        )
++                                        Text("${(displaySetting.splashScrimAlpha * 100).roundToInt()}%")
++                                    }
++                                    Text("文字糊在图里读不清就往右拖")
++                                }
++                            },
++                        )
++                    }
 +                }
 +            }
 +
@@ -14064,7 +14249,7 @@ index 0000000..f4f0a33
 +                            textDraft = displaySetting.splashText
 +                            showTextDialog = true
 +                        },
-+                        headlineContent = { Text("图案下面那行字") },
++                        headlineContent = { Text("内容") },
 +                        supportingContent = {
 +                            Text(
 +                                if (displaySetting.splashText.isBlank()) {
@@ -14085,6 +14270,162 @@ index 0000000..f4f0a33
 +                            }
 +                        },
 +                    )
++
++                    item(
++                        headlineContent = { Text("字号") },
++                        supportingContent = {
++                            Column {
++                                Row(
++                                    modifier = Modifier.fillMaxWidth(),
++                                    verticalAlignment = Alignment.CenterVertically,
++                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
++                                ) {
++                                    Slider(
++                                        value = displaySetting.splashTextSizeSp.coerceIn(10f, 48f),
++                                        onValueChange = {
++                                            updateDisplaySetting(
++                                                displaySetting.copy(
++                                                    splashTextSizeSp = it.roundToInt().toFloat()
++                                                )
++                                            )
++                                        },
++                                        valueRange = 10f..48f,
++                                        steps = 37,
++                                        modifier = Modifier.weight(1f),
++                                    )
++                                    Text("${displaySetting.splashTextSizeSp.roundToInt()} sp")
++                                }
++                            }
++                        },
++                    )
++
++                    item(
++                        headlineContent = { Text("字距") },
++                        supportingContent = {
++                            Row(
++                                modifier = Modifier.fillMaxWidth(),
++                                verticalAlignment = Alignment.CenterVertically,
++                                horizontalArrangement = Arrangement.spacedBy(8.dp),
++                            ) {
++                                Slider(
++                                    value = displaySetting.splashTextLetterSpacingSp.coerceIn(0f, 16f),
++                                    onValueChange = {
++                                        updateDisplaySetting(
++                                            displaySetting.copy(
++                                                splashTextLetterSpacingSp = (it * 2).roundToInt() / 2f
++                                            )
++                                        )
++                                    },
++                                    valueRange = 0f..16f,
++                                    steps = 31,
++                                    modifier = Modifier.weight(1f),
++                                )
++                                Text("${displaySetting.splashTextLetterSpacingSp} sp")
++                            }
++                        },
++                    )
++
++                    item(
++                        headlineContent = { Text("字重") },
++                        supportingContent = {
++                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
++                                SPLASH_TEXT_WEIGHTS.forEachIndexed { index, (weight, label) ->
++                                    SegmentedButton(
++                                        selected = displaySetting.splashTextWeight == weight,
++                                        onClick = {
++                                            updateDisplaySetting(
++                                                displaySetting.copy(splashTextWeight = weight)
++                                            )
++                                        },
++                                        shape = SegmentedButtonDefaults.itemShape(
++                                            index = index,
++                                            count = SPLASH_TEXT_WEIGHTS.size,
++                                        ),
++                                    ) {
++                                        Text(label)
++                                    }
++                                }
++                            }
++                        },
++                    )
++
++                    item(
++                        headlineContent = { Text("字体") },
++                        supportingContent = {
++                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
++                                    SPLASH_TEXT_FONTS.forEachIndexed { index, (font, label) ->
++                                        SegmentedButton(
++                                            selected = displaySetting.splashTextFont == font,
++                                            onClick = {
++                                                updateDisplaySetting(
++                                                    displaySetting.copy(splashTextFont = font)
++                                                )
++                                            },
++                                            shape = SegmentedButtonDefaults.itemShape(
++                                                index = index,
++                                                count = SPLASH_TEXT_FONTS.size,
++                                            ),
++                                        ) {
++                                            Text(label)
++                                        }
++                                    }
++                                }
++                                if (displaySetting.splashTextFont == ChatFontFamily.CUSTOM) {
++                                    Text(
++                                        if (displaySetting.uiCustomFontPath.isBlank()) {
++                                            "还没挑过自定义字体，先去「字体与排版 → 界面字体」里选一个；没选就用系统默认"
++                                        } else {
++                                            "用的是界面字体里那个自定义字体文件"
++                                        }
++                                    )
++                                }
++                            }
++                        },
++                    )
++
++                    item(
++                        headlineContent = { Text("颜色") },
++                        supportingContent = {
++                            Text(
++                                if (displaySetting.splashTextColor == null) {
++                                    "现在用默认的柔白色"
++                                } else {
++                                    "现在是自定义颜色"
++                                }
++                            )
++                        },
++                        trailingContent = {
++                            Row(
++                                verticalAlignment = Alignment.CenterVertically,
++                                horizontalArrangement = Arrangement.spacedBy(4.dp),
++                            ) {
++                                val currentColor = displaySetting.splashTextColor
++                                    ?.let { Color(it) }
++                                    ?: Color(0xFFE9E9EF)
++                                Box(
++                                    modifier = Modifier
++                                        .size(28.dp)
++                                        .clip(CircleShape)
++                                        .background(currentColor)
++                                )
++                                TextButton(onClick = { showColorPicker = true }) {
++                                    Text("选颜色")
++                                }
++                                if (displaySetting.splashTextColor != null) {
++                                    TextButton(
++                                        onClick = {
++                                            updateDisplaySetting(
++                                                displaySetting.copy(splashTextColor = null)
++                                            )
++                                        }
++                                    ) {
++                                        Text("恢复默认")
++                                    }
++                                }
++                            }
++                        },
++                    )
 +                }
 +            }
 +
@@ -14093,7 +14434,7 @@ index 0000000..f4f0a33
 +                    Text(
 +                        text = "开屏只在冷启动、从桌面图标点开时播放一次。" +
 +                            "从后台切回来、从通知点进某个会话、从最近任务点回来，都不会播。" +
-+                            "想关掉就把上面的「启动时播放」关掉。",
++                            "想关掉就把最上面的「启动时播放」关掉。",
 +                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
 +                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
 +                    )
@@ -14129,6 +14470,33 @@ index 0000000..f4f0a33
 +                TextButton(onClick = { showTextDialog = false }) {
 +                    Text("取消")
 +                }
++            },
++        )
++    }
++
++    if (showColorPicker) {
++        ColorPickerDialog(
++            title = "开屏文字颜色",
++            initialColor = displaySetting.splashTextColor,
++            fallbackColor = Color(0xFFE9E9EF),
++            recentColors = displaySetting.recentColors,
++            onRecentColorsChange = {
++                updateDisplaySetting(displaySetting.copy(recentColors = it))
++            },
++            onDismiss = { showColorPicker = false },
++            onConfirm = { color ->
++                updateDisplaySetting(
++                    displaySetting.copy(
++                        splashTextColor = color,
++                        recentColors = pushRecentColor(displaySetting.recentColors, color),
++                    )
++                )
++                showColorPicker = false
++            },
++            canReset = displaySetting.splashTextColor != null,
++            onReset = {
++                updateDisplaySetting(displaySetting.copy(splashTextColor = null))
++                showColorPicker = false
 +            },
 +        )
 +    }
