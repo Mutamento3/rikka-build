@@ -1939,7 +1939,7 @@ index 0000000..95153bc
 +    }
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
-index 205e822..6a335d9 100644
+index 205e822..0cb0790 100644
 --- a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 @@ -144,6 +144,11 @@ class SettingsStore(
@@ -2131,7 +2131,7 @@ index 205e822..6a335d9 100644
      val showTokenUsage: Boolean = true,
      val showThinkingContent: Boolean = true,
      val autoCloseThinking: Boolean = true,
-@@ -642,8 +771,197 @@ data class DisplaySetting(
+@@ -642,8 +771,194 @@ data class DisplaySetting(
      val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
      val chatCustomFontPath: String = "",
      val chatCustomFontName: String = "",
@@ -2258,9 +2258,6 @@ index 205e822..6a335d9 100644
 +    val splashEnabled: Boolean = true,
 +    // 开屏图：空字符串 = 用 App 自己的图标；静态图 / GIF / 动态 WebP 都支持
 +    val splashImage: String = "",
-+    // 第一段里居中的那个图标多大（dp，90..320）。默认 200 ——
-+    // App 图标那张 png 自带一圈留白，实际那朵花只有框的六成左右，所以默认给大一些
-+    val splashIconSizeDp: Float = 200f,
 +    // 第二段里自定义背景图停留多久（毫秒，400..1500），不含淡入和淡出
 +    val splashImageDwellMs: Int = 800,
 +    // 铺满全屏时压在图上的暗色遮罩浓度（0f..0.85f），保证文字能看清
@@ -6788,13 +6785,14 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..d2e2c22
+index 0000000..84852f4
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,348 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
++import android.graphics.BitmapFactory
 +import androidx.compose.animation.core.Animatable
 +import androidx.compose.animation.core.FastOutSlowInEasing
 +import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -6817,6 +6815,8 @@ index 0000000..d2e2c22
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.geometry.Offset
 +import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
 +import androidx.compose.ui.graphics.Shadow
 +import androidx.compose.ui.graphics.graphicsLayer
 +import androidx.compose.ui.input.pointer.pointerInput
@@ -6827,10 +6827,11 @@ index 0000000..d2e2c22
 +import androidx.compose.ui.text.font.FontWeight
 +import androidx.compose.ui.unit.dp
 +import androidx.compose.ui.unit.sp
-+import coil3.compose.AsyncImage
 +import java.io.File
++import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.delay
 +import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
 +import me.rerere.rikkahub.R
 +import me.rerere.rikkahub.data.datastore.DisplaySetting
 +import me.rerere.rikkahub.ui.theme.resolveFontFamily
@@ -6894,8 +6895,16 @@ index 0000000..d2e2c22
 +    blurRadius = 8f,
 +)
 +
-+/** 设置还没读出来时垫的那层用的图标大小，和 DisplaySetting.splashIconSizeDp 的默认值一致 */
-+private val SplashDefaultIconSize = 200.dp
++/**
++ * 启动页那朵花的尺寸，**固定 288dp，不做成可调**。
++ *
++ * 288 是 Android 12 启动画面给图标留的那块区域大小。系统那一帧、冷启动窗口底色、
++ * 开屏第一段，三处都用这个数，花在整条链路上就是同一个大小 —— 不会先变小再变大。
++ * 一旦让用户能调，App 里就跟前两帧对不上，必然会跳一下。
++ *
++ * App 图标那张 png 自带一圈留白，实际那朵花大约占这个框的六成。
++ */
++private val SplashIconSize = 288.dp
 +
 +/**
 + * 开屏图层（两段式 + 两次交叉溶解）。
@@ -6915,8 +6924,8 @@ index 0000000..d2e2c22
 + *   停留 [DisplaySetting.splashImageDwellMs]；
 + * - **收尾**：等主界面**真的画出来**之后，整屏 0.7 秒溶解淡出 → 露出聊天页。
 + *
-+ * 图片走 `AsyncImage` 而不是 `Image`：项目的 `ImageLoader` 里已经注册了 `AnimatedImageDecoder`，
-+ * 所以 GIF / 动态 WebP 直接就能播，不用为开屏另做一套解码。
++ * 图是**自己解码**的（`BitmapFactory` + `produceState`），不走 Coil：开屏只有 2 秒，
++ * 等它异步加载来不及，实测在那里就是画不出来。代价是 GIF / 动态 WebP 只显示第一帧。
 + */
 +@Composable
 +fun AppSplashScreen(
@@ -6932,12 +6941,25 @@ index 0000000..d2e2c22
 +    }
 +    val hasCustomImage = imageFile != null && imageFile.isFile
 +
++    // 开屏图自己解码，不走 Coil。
++    //
++    // 为什么绕开：`AsyncImage` 在这里试过是不出来的 —— 文件确实在（设置页的缩略图能显示），
++    // 但开屏那 2 秒里它就是画不出东西，启动页淡下去之后露出来的是黑。
++    // 开屏这段时间太短，来不及等它异步加载或者重试，直接读 Bitmap 最稳。
++    // 解码放在 IO 线程，不阻塞开屏动画。
++    val splashBitmap by produceState<ImageBitmap?>(initialValue = null, imageFile) {
++        value = withContext(Dispatchers.IO) {
++            imageFile?.let { file ->
++                runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
++            }
++        }
++    }
++
 +    val resolvedTextColor = display.splashTextColor?.let { Color(it) } ?: SplashTextColor
 +    val fontFamily = remember(display.splashTextFont, display.uiCustomFontPath) {
 +        resolveFontFamily(context, display.splashTextFont, display.uiCustomFontPath)
 +    }
 +
-+    val iconSize = display.splashIconSizeDp.coerceIn(90f, 320f).dp
 +    // 第二段的停留时长：400..1500ms
 +    val dwell = display.splashImageDwellMs.coerceIn(400, 1500)
 +
@@ -6957,8 +6979,15 @@ index 0000000..d2e2c22
 +        launch { textShift.animateTo(0f, tween(durationMillis = 640, easing = LinearOutSlowInEasing)) }
 +        delay(600)
 +
-+        // —— 第二段：启动页整层淡出 → 图透出来（没设图就没有这一段）——
-+        if (hasCustomImage) {
++        // —— 第二段：启动页整层淡出 → 图透出来（没设图 / 图没解出来就没有这一段）——
++        // 先等图解码出来再淡出：本地文件一般几十毫秒，最多等 300ms。
++        // 解不出来就干脆不淡出 —— 花一直留着，总比露出一片黑强。
++        var decodeWait = 0
++        while (splashBitmap == null && decodeWait < 300) {
++            delay(16)
++            decodeWait += 16
++        }
++        if (splashBitmap != null) {
 +            launch { imageScale.animateTo(1f, tween(durationMillis = 500 + dwell, easing = LinearOutSlowInEasing)) }
 +            coverAlpha.animateTo(0f, tween(durationMillis = 500, easing = LinearOutSlowInEasing))
 +            delay(dwell.toLong())
@@ -6985,9 +7014,10 @@ index 0000000..d2e2c22
 +            .pointerInput(Unit) { detectTapGestures { } },
 +    ) {
 +        // ① 最底层：用户那张图，全程都在，只做推近
-+        if (hasCustomImage) {
-+            AsyncImage(
-+                model = imageFile,
++        val bitmap = splashBitmap
++        if (bitmap != null) {
++            Image(
++                bitmap = bitmap,
 +                contentDescription = null,
 +                contentScale = ContentScale.Crop,
 +                modifier = Modifier
@@ -7019,7 +7049,7 @@ index 0000000..d2e2c22
 +            Image(
 +                painter = painterResource(R.mipmap.ic_launcher_foreground),
 +                contentDescription = null,
-+                modifier = Modifier.size(iconSize),
++                modifier = Modifier.size(SplashIconSize),
 +            )
 +        }
 +
@@ -7035,7 +7065,7 @@ index 0000000..d2e2c22
 +                    // 这样它跟启动页分开之后位置也不会变
 +                    verticalArrangement = Arrangement.spacedBy(22.dp),
 +                ) {
-+                    Spacer(modifier = Modifier.size(iconSize))
++                    Spacer(modifier = Modifier.size(SplashIconSize))
 +                    Text(
 +                        text = display.splashText,
 +                        style = TextStyle(
@@ -7074,7 +7104,7 @@ index 0000000..d2e2c22
 +        Image(
 +            painter = painterResource(R.mipmap.ic_launcher_foreground),
 +            contentDescription = null,
-+            modifier = Modifier.size(SplashDefaultIconSize),
++            modifier = Modifier.size(SplashIconSize),
 +        )
 +    }
 +}
@@ -14040,10 +14070,10 @@ index 0000000..91ec317
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt
 new file mode 100644
-index 0000000..a91048f
+index 0000000..dcfcaf9
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPreferencesSplashPage.kt
-@@ -0,0 +1,634 @@
+@@ -0,0 +1,608 @@
 +package me.rerere.rikkahub.ui.pages.setting
 +
 +import android.content.Context
@@ -14133,7 +14163,7 @@ index 0000000..a91048f
 + * 开屏是两段式的（先品牌、后用户内容），这一页只负责把每一段的参数交出去：
 + *
 + * - **第一段**：固定的深色底 + 百合花（没选图时也只有这一段）+ 那行字。
-+ *   可控图案大小、文字的全部样式。
++ *   文字的全部样式可调；花的尺寸固定（见 AppSplash.SplashIconSize，为了跟系统那两帧对齐）。
 + * - **第二段**：用户选的那张图铺满全屏、缓慢推近。可控遮罩浓度和停留时长。没选图就没有这一段。
 + * - **什么时候放**不在这页控制，那个逻辑写死在 `AppSplashGate` 里：只有冷启动 + 从桌面图标
 + *   点开才放，从后台切回来、从通知进来、从最近任务点回来都不放。
@@ -14283,32 +14313,6 @@ index 0000000..a91048f
 +                                        Text("清除")
 +                                    }
 +                                }
-+                            }
-+                        },
-+                    )
-+
-+                    item(
-+                        headlineContent = { Text("图案大小") },
-+                        supportingContent = {
-+                            Row(
-+                                modifier = Modifier.fillMaxWidth(),
-+                                verticalAlignment = Alignment.CenterVertically,
-+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-+                            ) {
-+                                Slider(
-+                                    value = displaySetting.splashIconSizeDp.coerceIn(90f, 320f),
-+                                    onValueChange = {
-+                                        updateDisplaySetting(
-+                                            displaySetting.copy(
-+                                                splashIconSizeDp = (it / 5).roundToInt() * 5f
-+                                            )
-+                                        )
-+                                    },
-+                                    valueRange = 90f..320f,
-+                                    steps = 45,
-+                                    modifier = Modifier.weight(1f),
-+                                )
-+                                Text("${displaySetting.splashIconSizeDp.roundToInt()} dp")
 +                            }
 +                        },
 +                    )
@@ -15961,26 +15965,30 @@ index 1e6cdcf..8a538a5 100644
      val formatter = if (includeYear) {
 diff --git a/app/src/main/res/drawable/splash_window_background.xml b/app/src/main/res/drawable/splash_window_background.xml
 new file mode 100644
-index 0000000..84b833f
+index 0000000..3bb9125
 --- /dev/null
 +++ b/app/src/main/res/drawable/splash_window_background.xml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,22 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!--
 +  冷启动时的窗口底色（App 还没画出第一帧时显示的就是这一层）。
 +
-+  为什么不是纯色：系统启动画面（Android 12+ 那一下）是「深色底 + 居中小花」，
++  为什么不是纯黑：系统启动画面（Android 12+ 那一下）是「深色底 + 居中的花」，
 +  它消失之后、Compose 第一帧画出来之前，会露出这个窗口底色。如果这里只铺纯黑，
-+  中间就会有一帧花不见了 —— 用户看到的就是「黑了一下，然后花和文字才出来」。
++  中间就会有一帧花不见了 —— 用户看到的就是「黑了一下，然后花重新出来」。
 +
-+  所以这里也画同一朵花：系统那帧 → 这一层 → 开屏第一段，三段一模一样，接得上。
++  花的尺寸写死 288dp：这是 Android 12 给启动图标留的区域大小，开屏第一段也用这个数。
++  三处一致，花从点开到第一段就是同一个大小，不会跳。
 +-->
 +<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 +  <item android:drawable="@color/splash_background" />
-+  <item>
++  <item
++    android:width="288dp"
++    android:height="288dp"
++    android:gravity="center">
 +    <bitmap
 +      android:src="@mipmap/ic_launcher_foreground"
-+      android:gravity="center" />
++      android:gravity="fill" />
 +  </item>
 +</layer-list>
 diff --git a/app/src/main/res/mipmap-hdpi/ic_launcher.png b/app/src/main/res/mipmap-hdpi/ic_launcher.png
