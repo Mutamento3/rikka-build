@@ -12,10 +12,10 @@ index 449f263..d5fbabd 100644
        <intent-filter>
          <action android:name="android.intent.action.MAIN" />
 diff --git a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-index bef7871..0393e3e 100644
+index bef7871..a994fb7 100644
 --- a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-@@ -1,220 +1,265 @@
+@@ -1,220 +1,269 @@
 -package me.rerere.rikkahub
 -
 -import android.annotation.SuppressLint
@@ -159,7 +159,7 @@ index bef7871..0393e3e 100644
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
-+import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.draw.drawWithContent
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.semantics.semantics
@@ -433,13 +433,17 @@ index bef7871..0393e3e 100644
 +                        .build()
 +                }
 +                Box(modifier = Modifier.fillMaxSize()) {
-+                    // mainReady 记「主界面真的布局出来了」：开屏收尾要等这个为真才开始淡出，
-+                    // 不然图淡下去露出来的是空的，看着就是「变黑 + 界面突然跳出来」
++                    // mainReady 记「主界面真的画出来了」：开屏收尾要等这个为真才开始淡出。
++                    // 用 drawWithContent 而不是 onGloballyPositioned —— 后者只是布局算完，
++                    // 内容还没落到屏幕上，这时候淡出露出来的仍然是空的（「变黑 + 界面突然跳」）。
 +                    val mainReady = remember { mutableStateOf(false) }
 +                    Box(
 +                        modifier = Modifier
 +                            .fillMaxSize()
-+                            .onGloballyPositioned { mainReady.value = true }
++                            .drawWithContent {
++                                drawContent()
++                                mainReady.value = true
++                            }
 +                    ) {
 +                        AppRoutes()
 +                    }
@@ -483,7 +487,7 @@ index bef7871..0393e3e 100644
          val destination = when (intent.action) {
              ACTION_TRANSLATE -> Screen.Translator
              Intent.ACTION_SEND -> Screen.ShareHandler(
-@@ -228,507 +273,598 @@ class RouteActivity : ComponentActivity() {
+@@ -228,507 +277,598 @@ class RouteActivity : ComponentActivity() {
          }
          if (destination != null && backStack.lastOrNull() != destination) {
              backStack.add(destination)
@@ -6784,19 +6788,16 @@ index 0000000..6a37a37
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
 new file mode 100644
-index 0000000..76f38e0
+index 0000000..d2e2c22
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/splash/AppSplash.kt
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,315 @@
 +package me.rerere.rikkahub.ui.components.splash
 +
 +import android.content.Intent
 +import androidx.compose.animation.core.Animatable
-+import androidx.compose.animation.core.FastOutLinearInEasing
 +import androidx.compose.animation.core.FastOutSlowInEasing
 +import androidx.compose.animation.core.LinearOutSlowInEasing
-+import androidx.compose.animation.core.Spring
-+import androidx.compose.animation.core.spring
 +import androidx.compose.animation.core.tween
 +import androidx.compose.foundation.Image
 +import androidx.compose.foundation.background
@@ -6804,12 +6805,12 @@ index 0000000..76f38e0
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Spacer
 +import androidx.compose.foundation.layout.fillMaxSize
 +import androidx.compose.foundation.layout.size
 +import androidx.compose.material3.Text
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.LaunchedEffect
-+import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
 +import androidx.compose.runtime.withFrameNanos
 +import androidx.compose.ui.Alignment
@@ -6865,15 +6866,16 @@ index 0000000..76f38e0
 +}
 +
 +/**
-+ * 开屏的底色：固定深色，跟 `@color/splash_background`（#FF0B0B0E）是同一个值。
++ * 开屏底色：固定深色，和 `@color/splash_background`（#FF0B0B0E）是同一个值。
 + *
-+ * 这个色有三个地方要用，必须一致，否则中间会跳一下：
++ * 这个色在四个地方要用，必须一致，否则中间会跳一下：
 + * 1. 系统启动画面（`values-v31/themes.xml` 的 `windowSplashScreenBackground`）；
-+ * 2. 设置还没读出来时垫的那层（[AppSplashHost]）；
-+ * 3. 开屏第一段的底。
++ * 2. 冷启动窗口底色 `@drawable/splash_window_background`（深色底 + 同一朵花）；
++ * 3. 设置还没读出来时垫的那层（[SplashPlaceholder]）；
++ * 4. 开屏第一段的启动页。
 + *
-+ * 不做成可调是在用户明确要求下定的：她的 App 图标本来就是黑底 + 百合花，
-+ * 底色固定黑，从「点图标」到「第一段」才是一条线，不会因为换色而出现接缝。
++ * 不做成可调是用户明确要求的：她的 App 图标本来就是黑底 + 百合花，底色固定黑，
++ * 从「点图标」到「第一段」才是一条线，一换色就会在中间露一道缝。
 + */
 +private val SplashBackground = Color(0xFF0B0B0E)
 +
@@ -6892,22 +6894,26 @@ index 0000000..76f38e0
 +    blurRadius = 8f,
 +)
 +
++/** 设置还没读出来时垫的那层用的图标大小，和 DisplaySetting.splashIconSizeDp 的默认值一致 */
++private val SplashDefaultIconSize = 200.dp
++
 +/**
-+ * 开屏图层（两段式）。
++ * 开屏图层（两段式 + 两次交叉溶解）。
 + *
-+ * 结构照网易云那套：**先品牌、后用户内容**。点开的一瞬间看到「这是哪个 App」，紧接着换到
-+ * 用户自己选的那张图 —— 这样不用在「只有图标」和「只有自己的图」之间二选一。
++ * 结构照网易云那套：**先品牌、后用户内容**，而且两处过渡都是「上层整层变淡、下层本来就在」，
++ * 不是「下层的东西浮上来」—— 这个区别就是观感差在哪里的关键。
++ *
++ * 图层从下到上：
++ * 1. **用户那张图**（选了图才有）：全程都在，只做极缓的推近，不做淡入；
++ * 2. **启动页**：深色底 + 百合花，第二段时整层淡出，底下的图就透出来了；
++ * 3. **文字**：独立一层，不跟着启动页淡，贯穿两段。
 + *
 + * 时间轴：
-+ * 1. **第一段**（约 0.8 秒）：深色底铺满，居中的百合花从 86% 放大到 100% 并淡入，那行字同时浮上来。
-+ *    没设自定义图时，整段开屏就只有这一段。
-+ * 2. **第二段**（淡入 0.45 秒 + 停留 [DisplaySetting.splashImageDwellMs]）：图标淡出，
-+ *    用户那张图从底下浮上来并缓慢推近到 100%，上面压一层可调浓度的暗色遮罩。
-+ * 3. **收尾**：等主界面真的画出来之后，整屏 0.7 秒**溶解**淡出。
-+ *
-+ * 收尾这一段是专门改过的：原来到点就淡出，可那时主界面可能还没画完，图透明下去露出来的是空的，
-+ * 看上去就是「慢慢变黑、然后界面突然跳出来」。现在先等 [mainReady] 为真（最多再等 500ms），
-+ * 再开始淡出，所以图淡下去的时候露出来的是已经就绪的浅紫聊天页 —— 是一点点透出来，不是跳。
++ * - **第一段**（约 0.6 秒）：启动页静止不动（系统启动画面停在同一张画面上过来的，所以这里
++ *   不要再淡入、不要再放大），只有那行字从下面浮上来；
++ * - **第二段**：启动页整层 0.5 秒淡出 → 图透出来，同时图缓慢推近到 100%；
++ *   停留 [DisplaySetting.splashImageDwellMs]；
++ * - **收尾**：等主界面**真的画出来**之后，整屏 0.7 秒溶解淡出 → 露出聊天页。
 + *
 + * 图片走 `AsyncImage` 而不是 `Image`：项目的 `ImageLoader` 里已经注册了 `AnimatedImageDecoder`，
 + * 所以 GIF / 动态 WebP 直接就能播，不用为开屏另做一套解码。
@@ -6926,9 +6932,7 @@ index 0000000..76f38e0
 +    }
 +    val hasCustomImage = imageFile != null && imageFile.isFile
 +
-+    // 文字颜色：用户单独挑过就用他的，否则用这套深色底配好的柔白
 +    val resolvedTextColor = display.splashTextColor?.let { Color(it) } ?: SplashTextColor
-+
 +    val fontFamily = remember(display.splashTextFont, display.uiCustomFontPath) {
 +        resolveFontFamily(context, display.splashTextFont, display.uiCustomFontPath)
 +    }
@@ -6937,47 +6941,38 @@ index 0000000..76f38e0
 +    // 第二段的停留时长：400..1500ms
 +    val dwell = display.splashImageDwellMs.coerceIn(400, 1500)
 +
++    // 整层的淡出（收尾）
 +    val screenAlpha = remember { Animatable(1f) }
-+    val iconAlpha = remember { Animatable(0f) }
-+    val iconScale = remember { Animatable(0.86f) }
-+    val bgAlpha = remember { Animatable(0f) }
-+    val bgScale = remember { Animatable(1.08f) }
++    // 启动页那一层（深色底 + 花）的不透明度：第二段淡到 0，让底下的图透出来
++    val coverAlpha = remember { Animatable(1f) }
++    // 图的一点点推近：第二段从 1.06 走到 1，画面不会死板地钉住
++    val imageScale = remember { Animatable(1.06f) }
++    // 文字
 +    val textAlpha = remember { Animatable(0f) }
 +    val textShift = remember { Animatable(12f) }
-+    // 1 = 第一段（图标 + 字），2 = 第二段（背景图 + 字）
-+    val stage = remember { mutableStateOf(1) }
 +
 +    LaunchedEffect(Unit) {
-+        // —— 第一段：百合花放大淡入，文字浮上来 ——
-+        launch { iconAlpha.animateTo(1f, tween(durationMillis = 500, easing = LinearOutSlowInEasing)) }
-+        launch { textAlpha.animateTo(1f, tween(durationMillis = 500, easing = LinearOutSlowInEasing)) }
++        // —— 第一段：启动页静止，只有文字浮上来 ——
++        launch { textAlpha.animateTo(1f, tween(durationMillis = 520, easing = LinearOutSlowInEasing)) }
 +        launch { textShift.animateTo(0f, tween(durationMillis = 640, easing = LinearOutSlowInEasing)) }
-+        iconScale.animateTo(
-+            targetValue = 1f,
-+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
-+        )
-+        delay(300)
++        delay(600)
 +
-+        // —— 第二段：图标退场，用户那张图全场登场（没设图就没有这一段）——
++        // —— 第二段：启动页整层淡出 → 图透出来（没设图就没有这一段）——
 +        if (hasCustomImage) {
-+            stage.value = 2
-+            launch { iconAlpha.animateTo(0f, tween(durationMillis = 320, easing = FastOutLinearInEasing)) }
-+            launch { bgAlpha.animateTo(1f, tween(durationMillis = 450, easing = LinearOutSlowInEasing)) }
-+            // 推近镜头比停留长一点，画面在停留期间一直在极缓地动，不会显得卡住
-+            bgScale.animateTo(1f, tween(durationMillis = 450 + dwell, easing = LinearOutSlowInEasing))
++            launch { imageScale.animateTo(1f, tween(durationMillis = 500 + dwell, easing = LinearOutSlowInEasing)) }
++            coverAlpha.animateTo(0f, tween(durationMillis = 500, easing = LinearOutSlowInEasing))
 +            delay(dwell.toLong())
 +        }
 +
 +        // —— 收尾 ——
-+        // 先等主界面真的画出来：不等的话，图淡下去露出的是空的，看着就是「变黑 + 突然跳」。
-+        // 最多等 500ms，超时也照常淡出，绝不让开屏卡在这儿。
++        // 等主界面真的画出来再淡出：不等的话图淡下去露出的是空的，看着就是「变黑 + 界面突然跳」
 +        var waited = 0
 +        while (!mainReady() && waited < 500) {
 +            delay(16)
 +            waited += 16
 +        }
 +        withFrameNanos { }
-+        // 0.7 秒溶解释放：图一点点变透明，下面的聊天页跟着一点点显出来
++        // 0.7 秒溶解：图和字一点点变透明，下面的聊天页跟着一点点显出来
 +        screenAlpha.animateTo(0f, tween(durationMillis = 700, easing = FastOutSlowInEasing))
 +        onFinished()
 +    }
@@ -6985,12 +6980,11 @@ index 0000000..76f38e0
 +    Box(
 +        modifier = Modifier
 +            .fillMaxSize()
-+            .background(SplashBackground)
 +            .graphicsLayer { alpha = screenAlpha.value }
 +            // 开屏这一秒多里吃掉所有点击，别让手快点到下面已经就绪的界面
 +            .pointerInput(Unit) { detectTapGestures { } },
-+        contentAlignment = Alignment.Center,
 +    ) {
++        // ① 最底层：用户那张图，全程都在，只做推近
 +        if (hasCustomImage) {
 +            AsyncImage(
 +                model = imageFile,
@@ -6999,9 +6993,8 @@ index 0000000..76f38e0
 +                modifier = Modifier
 +                    .fillMaxSize()
 +                    .graphicsLayer {
-+                        scaleX = bgScale.value
-+                        scaleY = bgScale.value
-+                        alpha = bgAlpha.value
++                        scaleX = imageScale.value
++                        scaleY = imageScale.value
 +                    },
 +            )
 +            // 暗色遮罩：整张图当背景时文字容易糊在图里，压一层黑保证读得清
@@ -7010,48 +7003,79 @@ index 0000000..76f38e0
 +                Box(
 +                    modifier = Modifier
 +                        .fillMaxSize()
-+                        .graphicsLayer { alpha = bgAlpha.value }
 +                        .background(Color.Black.copy(alpha = scrim)),
 +                )
 +            }
 +        }
 +
-+        Column(
-+            horizontalAlignment = Alignment.CenterHorizontally,
-+            verticalArrangement = Arrangement.spacedBy(22.dp),
++        // ② 启动页：深色底 + 百合花。第二段整层淡出，图就是从这里「透」出来的
++        Box(
++            modifier = Modifier
++                .fillMaxSize()
++                .background(SplashBackground)
++                .graphicsLayer { alpha = coverAlpha.value },
++            contentAlignment = Alignment.Center,
 +        ) {
-+            // 图标一直在组合里（只改 alpha），这样它淡出时那行字不会跳位置
 +            Image(
 +                painter = painterResource(R.mipmap.ic_launcher_foreground),
 +                contentDescription = null,
-+                modifier = Modifier
-+                    .size(iconSize)
-+                    .graphicsLayer {
-+                        scaleX = iconScale.value
-+                        scaleY = iconScale.value
-+                        alpha = iconAlpha.value
-+                    },
++                modifier = Modifier.size(iconSize),
 +            )
++        }
 +
-+            if (display.splashText.isNotBlank()) {
-+                Text(
-+                    text = display.splashText,
-+                    style = TextStyle(
-+                        color = resolvedTextColor,
-+                        fontSize = display.splashTextSizeSp.coerceIn(10f, 48f).sp,
-+                        letterSpacing = display.splashTextLetterSpacingSp.coerceIn(0f, 16f).sp,
-+                        fontWeight = FontWeight(display.splashTextWeight.coerceIn(100, 900)),
-+                        fontFamily = fontFamily,
-+                        // 贯穿两段：第二段压在图上时靠这层柔影读清
-+                        shadow = SplashTextShadow,
-+                    ),
-+                    modifier = Modifier.graphicsLayer {
-+                        alpha = textAlpha.value
-+                        translationY = textShift.value
-+                    },
-+                )
++        // ③ 文字：单独一层，不跟启动页一起淡，贯穿两段
++        if (display.splashText.isNotBlank()) {
++            Box(
++                modifier = Modifier.fillMaxSize(),
++                contentAlignment = Alignment.Center,
++            ) {
++                Column(
++                    horizontalAlignment = Alignment.CenterHorizontally,
++                    // 用一块跟图标同高的占位，把文字顶到第一段那个位置上，
++                    // 这样它跟启动页分开之后位置也不会变
++                    verticalArrangement = Arrangement.spacedBy(22.dp),
++                ) {
++                    Spacer(modifier = Modifier.size(iconSize))
++                    Text(
++                        text = display.splashText,
++                        style = TextStyle(
++                            color = resolvedTextColor,
++                            fontSize = display.splashTextSizeSp.coerceIn(10f, 48f).sp,
++                            letterSpacing = display.splashTextLetterSpacingSp.coerceIn(0f, 16f).sp,
++                            fontWeight = FontWeight(display.splashTextWeight.coerceIn(100, 900)),
++                            fontFamily = fontFamily,
++                            shadow = SplashTextShadow,
++                        ),
++                        modifier = Modifier.graphicsLayer {
++                            alpha = textAlpha.value
++                            translationY = textShift.value
++                        },
++                    )
++                }
 +            }
 +        }
++    }
++}
++
++/**
++ * 设置还没读出来时垫的那层。
++ *
++ * 长得跟启动页完全一样（深色底 + 同一朵花），所以从系统启动画面切进来的那一下看不出接缝。
++ * 这里刻意只有一张静止的画：文字和真实的图标大小要等设置读出来才知道，先不给。
++ */
++@Composable
++private fun SplashPlaceholder() {
++    Box(
++        modifier = Modifier
++            .fillMaxSize()
++            .background(SplashBackground),
++        contentAlignment = Alignment.Center,
++    ) {
++        Image(
++            painter = painterResource(R.mipmap.ic_launcher_foreground),
++            contentDescription = null,
++            modifier = Modifier.size(SplashDefaultIconSize),
++        )
 +    }
 +}
 +
@@ -7063,8 +7087,8 @@ index 0000000..76f38e0
 + * —— 直接拿它去渲染，用户看到的就是「默认字」，自己选的图根本没出现。
 + * 更糟的是动画只会跑一次：等真实设置晚一步到达时，两段式的时间轴已经走完了。
 + *
-+ * 所以这里 [display] 为 null 时只铺一块 [SplashBackground]，跟系统启动画面、跟开屏第一段同色，
-+ * 视觉上是一条线。等待上限由调用方控制，不会无限空屏。
++ * 所以这里 [display] 为 null 时只渲染 [SplashPlaceholder]（跟启动页同一张画面），
++ * 等调用方把设置读出来再接手。等待上限由调用方控制，不会无限空屏。
 + */
 +@Composable
 +fun AppSplashHost(
@@ -7073,7 +7097,7 @@ index 0000000..76f38e0
 +    onFinished: () -> Unit,
 +) {
 +    when {
-+        display == null -> Box(modifier = Modifier.fillMaxSize().background(SplashBackground))
++        display == null -> SplashPlaceholder()
 +        display.splashEnabled -> AppSplashScreen(
 +            display = display,
 +            mainReady = mainReady,
@@ -15935,6 +15959,30 @@ index 1e6cdcf..8a538a5 100644
  fun LocalDate.toLocalString(includeYear: Boolean): String {
      val locale = Locale.getDefault()
      val formatter = if (includeYear) {
+diff --git a/app/src/main/res/drawable/splash_window_background.xml b/app/src/main/res/drawable/splash_window_background.xml
+new file mode 100644
+index 0000000..84b833f
+--- /dev/null
++++ b/app/src/main/res/drawable/splash_window_background.xml
+@@ -0,0 +1,18 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++  冷启动时的窗口底色（App 还没画出第一帧时显示的就是这一层）。
++
++  为什么不是纯色：系统启动画面（Android 12+ 那一下）是「深色底 + 居中小花」，
++  它消失之后、Compose 第一帧画出来之前，会露出这个窗口底色。如果这里只铺纯黑，
++  中间就会有一帧花不见了 —— 用户看到的就是「黑了一下，然后花和文字才出来」。
++
++  所以这里也画同一朵花：系统那帧 → 这一层 → 开屏第一段，三段一模一样，接得上。
++-->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++  <item android:drawable="@color/splash_background" />
++  <item>
++    <bitmap
++      android:src="@mipmap/ic_launcher_foreground"
++      android:gravity="center" />
++  </item>
++</layer-list>
 diff --git a/app/src/main/res/mipmap-hdpi/ic_launcher.png b/app/src/main/res/mipmap-hdpi/ic_launcher.png
 deleted file mode 100644
 index 5a05db3118955b29b9ea3957d39fb6177d9e05b6..0000000000000000000000000000000000000000
@@ -21747,7 +21795,7 @@ index 6bafe75..c9c3c23 100644
    <string name="assistant_detail_basic_desc">Настройте имя, аватар, модель и параметры</string>
 diff --git a/app/src/main/res/values-v31/themes.xml b/app/src/main/res/values-v31/themes.xml
 new file mode 100644
-index 0000000..57d7168
+index 0000000..e7da822
 --- /dev/null
 +++ b/app/src/main/res/values-v31/themes.xml
 @@ -0,0 +1,16 @@
@@ -21762,7 +21810,7 @@ index 0000000..57d7168
 +  颜色写死在 splash_background（#FF0B0B0E），和开屏默认底色保持同一个值。
 +-->
 +<style name="Theme.Rikkahub.Splash" parent="Theme.Rikkahub">
-+  <item name="android:windowBackground">@color/splash_background</item>
++  <item name="android:windowBackground">@drawable/splash_window_background</item>
 +  <item name="android:windowSplashScreenBackground">@color/splash_background</item>
 +  <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
 +</style>
@@ -21819,7 +21867,7 @@ index 84730d9..dcab650 100644
    <string name="asr_button_stop">Stop</string>
    <string name="assistant_detail_basic_desc">Configure name, avatar, model, and parameters</string>
 diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
-index 678e079..38c1613 100644
+index 678e079..bde45a2 100644
 --- a/app/src/main/res/values/themes.xml
 +++ b/app/src/main/res/values/themes.xml
 @@ -2,4 +2,7 @@
@@ -21827,6 +21875,6 @@ index 678e079..38c1613 100644
  
  <style name="Theme.Rikkahub" parent="Theme.Material3.DayNight.NoActionBar" />
 +<style name="Theme.Rikkahub.Splash" parent="Theme.Rikkahub">
-+  <item name="android:windowBackground">@color/splash_background</item>
++  <item name="android:windowBackground">@drawable/splash_window_background</item>
 +</style>
  </resources>
