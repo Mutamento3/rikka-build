@@ -3977,7 +3977,7 @@ index 0000000..ff528f6
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt
 new file mode 100644
-index 0000000..51c2001
+index 0000000..f9e2955
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt
 @@ -0,0 +1,304 @@
@@ -4123,21 +4123,21 @@ index 0000000..51c2001
 +    val dateRuleY = dateY + DATE_RULE_GAP.toPx()
 +    val bodyY = dateRuleY + BODY_TOP_GAP.toPx()
 +
-+    var y = bodyY + body.size.height
++    var y = bodyY + body.size.height.toFloat()
 +    val captionY = y + CAPTION_GAP.toPx()
 +    if (caption != null) {
-+        y = captionY + caption.size.height + SIGNATURE_GAP.toPx()
++        y = captionY + caption.size.height.toFloat() + SIGNATURE_GAP.toPx()
 +    } else if (signature != null) {
 +        // 没有文案时，署名直接跟在正文后面，别留一段空
 +        y = y + CAPTION_GAP.toPx()
 +    }
 +
 +    val signatureY = y
-+    y += signature?.size?.height ?: 0f
++    y += (signature?.size?.height ?: 0).toFloat()
 +
 +    val ruleY = y + RULE_GAP.toPx()
 +    val footerY = ruleY + FOOTER_GAP.toPx()
-+    val height = footerY + (footer?.size?.height ?: 0f) + BOTTOM_PAD.toPx()
++    val height = footerY + (footer?.size?.height ?: 0).toFloat() + BOTTOM_PAD.toPx()
 +
 +    ExcerptMetrics(
 +        width = width,
