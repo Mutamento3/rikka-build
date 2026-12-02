@@ -9662,18 +9662,18 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..44e9fb4
+index 0000000..018edd8
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,286 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
++import android.content.ClipboardManager
 +import android.content.ContentValues
 +import android.content.Context
 +import android.graphics.Bitmap
 +import android.os.Build
 +import android.provider.MediaStore
-+import androidx.compose.foundation.ExperimentalFoundationApi
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Row
@@ -9682,7 +9682,6 @@ index 0000000..44e9fb4
 +import androidx.compose.foundation.layout.padding
 +import androidx.compose.foundation.rememberScrollState
 +import androidx.compose.foundation.text.selection.SelectionContainer
-+import androidx.compose.foundation.text.selection.SelectionState
 +import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.Button
 +import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -9693,6 +9692,7 @@ index 0000000..44e9fb4
 +import androidx.compose.material3.TextButton
 +import androidx.compose.material3.TopAppBarDefaults
 +import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
@@ -9743,7 +9743,6 @@ index 0000000..44e9fb4
 + *
 + * 下面那三个框（文案 / 署名 / 日期）只有一行高，点它顶多轻微动一下，不会甩出去。
 + */
-+@OptIn(ExperimentalFoundationApi::class)
 +@Composable
 +fun ExcerptEditorPage(initialText: String) {
 +    val settingsStore = koinInject<SettingsStore>()
@@ -9755,8 +9754,6 @@ index 0000000..44e9fb4
 +    val scope = rememberCoroutineScope()
 +
 +    var body by remember { mutableStateOf(initialText) }
-+    // 新版 Compose 用 SelectionState 接选区：拖选之后，这里就能读到选了哪几个字
-+    val selectionState = remember { SelectionState() }
 +    var caption by remember {
 +        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultText else "")
 +    }
@@ -9774,10 +9771,20 @@ index 0000000..44e9fb4
 +        date = date.trim(),
 +    )
 +
-+    val picked = selectionState.value?.let { sel ->
-+        val a = sel.start.offset.coerceIn(0, body.length)
-+        val b = sel.end.offset.coerceIn(0, body.length)
-+        if (a == b) null else body.substring(minOf(a, b), maxOf(a, b))
++    // 「复制」就等于「选中」：拖选完点系统工具栏的复制，正文自动换成那段。
++    // 不弹键盘、不请求滚动，所以也不会跳。
++    DisposableEffect(Unit) {
++        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
++        val listener = ClipboardManager.OnPrimaryClipChangedListener {
++            val text = cm.primaryClip
++                ?.takeIf { it.itemCount > 0 }
++                ?.getItemAt(0)
++                ?.coerceToText(context)
++                ?.toString()
++            if (!text.isNullOrBlank()) body = text
++        }
++        cm.addPrimaryClipChangedListener(listener)
++        onDispose { cm.removePrimaryClipChangedListener(listener) }
 +    }
 +
 +    val measurer = rememberTextMeasurer()
@@ -9818,10 +9825,10 @@ index 0000000..44e9fb4
 +                title = { Text("正文") },
 +            ) {
 +                item(
-+                    headlineContent = { Text("长按可以拖选文字") },
++                    headlineContent = { Text("长按拖选 → 点系统「复制」→ 正文自动换成那段") },
 +                    supportingContent = {
 +                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-+                            SelectionContainer(selectionState) {
++                            SelectionContainer {
 +                                Text(
 +                                    text = body,
 +                                    style = TextStyle(
@@ -9835,10 +9842,7 @@ index 0000000..44e9fb4
 +                                )
 +                            }
 +                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-+                                TextButton(
-+                                    enabled = picked != null,
-+                                    onClick = { picked?.let { body = it } },
-+                                ) { Text("只用选中的") }
++
 +                                TextButton(onClick = { body = "" }) { Text("清空") }
 +                            }
 +                        }
