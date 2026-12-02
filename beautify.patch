@@ -9662,10 +9662,10 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..0fa22d8
+index 0000000..961ed0b
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,279 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
 +import android.content.ContentValues
@@ -9673,7 +9673,6 @@ index 0000000..0fa22d8
 +import android.graphics.Bitmap
 +import android.os.Build
 +import android.provider.MediaStore
-+import androidx.compose.foundation.ExperimentalFoundationApi
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Row
@@ -9681,7 +9680,6 @@ index 0000000..0fa22d8
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
 +import androidx.compose.foundation.rememberScrollState
-+import androidx.compose.foundation.text.selection.Selection
 +import androidx.compose.foundation.text.selection.SelectionContainer
 +import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.Button
@@ -9705,6 +9703,7 @@ index 0000000..0fa22d8
 +import androidx.compose.ui.graphics.asImageBitmap
 +import androidx.compose.ui.input.nestedscroll.nestedScroll
 +import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalClipboardManager
 +import androidx.compose.ui.platform.LocalDensity
 +import androidx.compose.ui.text.TextStyle
 +import androidx.compose.ui.text.rememberTextMeasurer
@@ -9738,12 +9737,11 @@ index 0000000..0fa22d8
 + *
 + * 正文是**纯显示**的（不是输入框）：
 + * - 长按能拖选，但不会弹键盘，也不会请求滚动 —— 所以不会跳；
-+ * - 选区由我们自己接管（SelectionContainer 的 selection / onSelectionChange），
-+ *   所以「只用选中的」照样能拿到你选的那几个字。
++ * - 但系统不会把「选了哪几个字」告诉 App，所以走剪贴板：拖选后点系统的「复制」，
++ *   页面里点「粘贴刚复制的」，那段就进卡片。
 + *
 + * 下面那三个框（文案 / 署名 / 日期）只有一行高，点它顶多轻微动一下，不会甩出去。
 + */
-+@OptIn(ExperimentalFoundationApi::class)
 +@Composable
 +fun ExcerptEditorPage(initialText: String) {
 +    val settingsStore = koinInject<SettingsStore>()
@@ -9755,8 +9753,6 @@ index 0000000..0fa22d8
 +    val scope = rememberCoroutineScope()
 +
 +    var body by remember { mutableStateOf(initialText) }
-+    // 自己接管选区：只读文字照样能拿到「选了第几个字到第几个字」
-+    var selection by remember { mutableStateOf<Selection?>(null) }
 +    var caption by remember {
 +        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultText else "")
 +    }
@@ -9767,18 +9763,17 @@ index 0000000..0fa22d8
 +        mutableStateOf(SimpleDateFormat("yyyy · MM · dd", Locale.getDefault()).format(Date()))
 +    }
 +
-+    val picked = selection?.let {
-+        val a = it.start.offset.coerceIn(0, body.length)
-+        val b = it.end.offset.coerceIn(0, body.length)
-+        if (a == b) null else body.substring(minOf(a, b), maxOf(a, b))
-+    }
-+
 +    val preview = ExcerptData(
 +        text = body.ifBlank { " " },
 +        caption = caption.trim(),
 +        signature = signature.trim(),
 +        date = date.trim(),
 +    )
++
++    // 只读文字能拖选，但系统不会把「选了哪几个字」告诉 App —— 所以走剪贴板：
++    // 你选完点一下系统工具栏的「复制」，这里就能读到那段。
++    val clipboard = LocalClipboardManager.current
++    val clipboardText = clipboard.getText()?.text.orEmpty().trim()
 +
 +    val measurer = rememberTextMeasurer()
 +    val density = LocalDensity.current
@@ -9818,13 +9813,10 @@ index 0000000..0fa22d8
 +                title = { Text("正文") },
 +            ) {
 +                item(
-+                    headlineContent = { Text("长按可以拖选文字") },
++                    headlineContent = { Text("长按拖选 → 点系统「复制」→ 点下面「粘贴刚复制的」") },
 +                    supportingContent = {
 +                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-+                            SelectionContainer(
-+                                selection = selection,
-+                                onSelectionChange = { selection = it },
-+                            ) {
++                            SelectionContainer {
 +                                Text(
 +                                    text = body,
 +                                    style = TextStyle(
@@ -9839,16 +9831,12 @@ index 0000000..0fa22d8
 +                            }
 +                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 +                                TextButton(
-+                                    enabled = picked != null,
++                                    enabled = clipboardText.isNotBlank(),
 +                                    onClick = {
-+                                        picked?.let { body = it }
-+                                        selection = null
++                                        body = clipboardText
 +                                    },
-+                                ) { Text("只用选中的") }
-+                                TextButton(onClick = {
-+                                    body = ""
-+                                    selection = null
-+                                }) { Text("清空") }
++                                ) { Text("粘贴刚复制的") }
++                                TextButton(onClick = { body = "" }) { Text("清空") }
 +                            }
 +                        }
 +                    },
