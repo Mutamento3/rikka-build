@@ -9662,10 +9662,10 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..2080373
+index 0000000..d3f502d
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,291 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
 +import android.content.ClipboardManager
@@ -9773,11 +9773,10 @@ index 0000000..2080373
 +
 +    val scrollState = rememberScrollState()
 +
-+    // 「复制」就等于「选中」。进来时先把剪贴板原来那份存好，离开这个页面时还回去 ——
-+    // 这样你从书摘页出去，剪贴板还是你自己的东西，不会被那段摘抄占着。
++    // 「复制」就等于「选中」：点系统工具栏的复制，正文自动换成那段。
++    // 剪贴板就让它留着 —— 复制本来就是复制，不折腾它。
 +    DisposableEffect(Unit) {
 +        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-+        val original = cm.primaryClip
 +        val listener = ClipboardManager.OnPrimaryClipChangedListener {
 +            val text = cm.primaryClip
 +                ?.takeIf { it.itemCount > 0 }
@@ -9787,17 +9786,7 @@ index 0000000..2080373
 +            if (!text.isNullOrBlank()) body = text
 +        }
 +        cm.addPrimaryClipChangedListener(listener)
-+        onDispose {
-+            // 先摘掉监听，免得还回去的时候又把自己触发一次
-+            cm.removePrimaryClipChangedListener(listener)
-+            runCatching {
-+                if (original != null && original.itemCount > 0) {
-+                    cm.setPrimaryClip(original)
-+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-+                    cm.clearPrimaryClip()
-+                }
-+            }
-+        }
++        onDispose { cm.removePrimaryClipChangedListener(listener) }
 +    }
 +
 +    val measurer = rememberTextMeasurer()
