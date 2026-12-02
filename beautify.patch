@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-index bef7871..c53466b 100644
+index bef7871..fcadbef 100644
 --- a/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/RouteActivity.kt
-@@ -1,220 +1,227 @@
+@@ -1,220 +1,229 @@
 -package me.rerere.rikkahub
 -
 -import android.annotation.SuppressLint
@@ -255,6 +255,8 @@ index bef7871..c53466b 100644
 -    private val settingsStore by inject<SettingsStore>()
 -    private var navStack: MutableList<NavKey>? = null
 +import me.rerere.rikkahub.ui.pages.setting.SettingDecorPresetsPage
++import me.rerere.rikkahub.ui.pages.setting.SettingExcerptPage
++import me.rerere.rikkahub.ui.pages.excerpt.ExcerptEditorPage
 +import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesColorsPage
 +import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesAlphaPage
 +import me.rerere.rikkahub.ui.pages.setting.SettingPreferencesImagesPage
@@ -432,7 +434,7 @@ index bef7871..c53466b 100644
          val destination = when (intent.action) {
              ACTION_TRANSLATE -> Screen.Translator
              Intent.ACTION_SEND -> Screen.ShareHandler(
-@@ -228,507 +235,556 @@ class RouteActivity : ComponentActivity() {
+@@ -228,507 +237,570 @@ class RouteActivity : ComponentActivity() {
          }
          if (destination != null && backStack.lastOrNull() != destination) {
              backStack.add(destination)
@@ -820,6 +822,14 @@ index bef7871..c53466b 100644
  
 +                            entry<Screen.SettingDecorPresets> {
 +                                SettingDecorPresetsPage()
++                            }
++
++                            entry<Screen.SettingExcerpt> {
++                                SettingExcerptPage()
++                            }
++
++                            entry<Screen.ExcerptEditor> { key ->
++                                ExcerptEditorPage(initialText = key.text)
 +                            }
 +
 +                            entry<Screen.SettingPreferencesColors> {
@@ -1309,6 +1319,12 @@ index bef7871..c53466b 100644
  
 +    @Serializable
 +    data object SettingDecorPresets : Screen
++
++    @Serializable
++    data object SettingExcerpt : Screen
++
++    @Serializable
++    data class ExcerptEditor(val text: String) : Screen
 +
 +    @Serializable
 +    data object SettingPreferencesColors : Screen
@@ -1842,7 +1858,7 @@ index 0000000..95153bc
 +    }
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
-index 205e822..351721c 100644
+index 205e822..40df68c 100644
 --- a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 @@ -144,6 +144,11 @@ class SettingsStore(
@@ -1903,7 +1919,34 @@ index 205e822..351721c 100644
      val webServerEnabled: Boolean = false,
      val webServerPort: Int = 8080,
      val webServerJwtEnabled: Boolean = false,
-@@ -595,6 +618,16 @@ enum class ChatFontFamily {
+@@ -582,6 +605,26 @@ data class NetworkSetting(
+     val enableAutoRetry: Boolean = true,
+ )
+ 
++/**
++ * 书摘卡片上那朵花的位置。
++ *
++ * 拿来当「水印 / 印章」用：不铺满、不抢正文，只在一个角上淡淡地盖一下。
++ */
++@Serializable
++enum class ExcerptFlowerCorner {
++    @SerialName("none")
++    NONE,
++
++    @SerialName("top_left")
++    TOP_LEFT,
++
++    @SerialName("top_right")
++    TOP_RIGHT,
++
++    @SerialName("bottom_right")
++    BOTTOM_RIGHT,
++}
++
+ @Serializable
+ enum class ChatFontFamily {
+     @SerialName("default")
+@@ -595,6 +638,16 @@ enum class ChatFontFamily {
      CUSTOM,
  }
  
@@ -1920,7 +1963,7 @@ index 205e822..351721c 100644
  @Serializable
  enum class BackgroundEffectType {
      @SerialName("blur")
-@@ -604,17 +637,113 @@ enum class BackgroundEffectType {
+@@ -604,17 +657,113 @@ enum class BackgroundEffectType {
      GLASS,
  }
  
@@ -2034,7 +2077,7 @@ index 205e822..351721c 100644
      val showTokenUsage: Boolean = true,
      val showThinkingContent: Boolean = true,
      val autoCloseThinking: Boolean = true,
-@@ -642,8 +771,174 @@ data class DisplaySetting(
+@@ -642,8 +791,200 @@ data class DisplaySetting(
      val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
      val chatCustomFontPath: String = "",
      val chatCustomFontName: String = "",
@@ -2157,6 +2200,32 @@ index 205e822..351721c 100644
 +    val inputBackgroundImageAlpha: Float = 1f,
 +    // 插图素材·侧边栏背景图不透明度：0f = 完全看不见，1f = 原样显示
 +    val drawerBackgroundImageAlpha: Float = 1f,
++    // ── 书摘卡片 ─────────────────────────────────────────────
++    // 聊天里长按一条消息 → 做书摘 → 生成一张卡片图。
++    // 这里只是**样式默认值**，每次生成时可以在那一页临时改内容和日期。
++    // 底色：默认跟 App 一个黑
++    val excerptBackgroundColor: Long = 0xFF0B0B0E,
++    // 正文字色
++    val excerptTextColor: Long = 0xFFEAEAF0,
++    // 日期 / 底部小字的颜色
++    val excerptDimColor: Long = 0xFF8A8A96,
++    // 正文字体：默认宋体（摘录感），也可以跟随聊天正文字体
++    val excerptFont: ChatFontFamily = ChatFontFamily.SERIF,
++    // 那朵花盖在哪个角；NONE = 不盖
++    val excerptFlowerCorner: ExcerptFlowerCorner = ExcerptFlowerCorner.TOP_RIGHT,
++    // 花的不透明度（0f..1f），0.42 是「能看见但绝不抢」的那个档
++    val excerptFlowerAlpha: Float = 0.42f,
++    // 最底下那行固定小字，留空就不显示
++    val excerptFooterText: String = "ETERNITY · 摘录",
++    // 生成时要不要自动把下面那两项填好。
++    // 开 = 常年在用同一套文案和署名的人，省得每次重打；关 = 每次自己写。
++    // 注意：开着也只是「预填」，生成那一页里照样能改，不会锁死。
++    val excerptUseDefaults: Boolean = false,
++    // 预填用的文案（那一行大字），留空就是空的
++    val excerptDefaultText: String = "",
++    // 预填用的署名（那一行小字），留空就是空的
++    val excerptDefaultSignature: String = "",
++
 +    // 背景图是否叠加主题色遮罩（保证文字可读）：输入框 / 侧边栏 / 用户气泡 / AI 气泡共用这一个开关
 +    val backgroundImageTint: Boolean = true,
 +    // 界面材质：纯色 / 磨砂玻璃 / 液态玻璃，SOLID 与原来完全一致
@@ -3906,6 +3975,316 @@ index 0000000..ff528f6
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt
+new file mode 100644
+index 0000000..51c2001
+--- /dev/null
++++ b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt
+@@ -0,0 +1,304 @@
++package me.rerere.rikkahub.ui.components.excerpt
++
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.width
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.res.imageResource
++import androidx.compose.ui.text.AnnotatedString
++import androidx.compose.ui.text.TextLayoutResult
++import androidx.compose.ui.text.TextMeasurer
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.drawText
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.unit.Constraints
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.IntSize
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.TextUnit
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import me.rerere.rikkahub.R
++import me.rerere.rikkahub.data.datastore.DisplaySetting
++import me.rerere.rikkahub.data.datastore.ExcerptFlowerCorner
++import me.rerere.rikkahub.ui.theme.resolveFontFamily
++import kotlin.math.roundToInt
++
++/**
++ * 一张书摘卡片的全部内容。
++ *
++ * 样式（底色、字体、花、底部那行小字）来自设置；这里只放**这一次**要印上去的东西。
++ */
++data class ExcerptData(
++    val text: String,
++    val caption: String = "",
++    val signature: String = "",
++    val date: String = "",
++)
++
++/** 卡片设计宽度：360dp。导出时按屏幕密度换算成真实像素（3x 屏就是 1080px 宽） */
++private val CARD_WIDTH = 360.dp
++
++/* ── 版式（全部用 dp/sp，任何屏幕上比例都一致） ── */
++private val MARGIN = 30.dp
++private val TOP_PAD = 34.dp
++private val DATE_SIZE = 8.5.sp
++private val DATE_RULE_GAP = 15.dp
++private val DATE_RULE_LEN = 36.dp
++private val BODY_TOP_GAP = 40.dp
++private val BODY_SIZE = 13.5.sp
++private val BODY_LINE = 24.sp
++private val CAPTION_GAP = 22.dp
++private val CAPTION_SIZE = 10.sp
++private val SIGNATURE_GAP = 20.dp
++private val SIGNATURE_SIZE = 8.sp
++private val RULE_GAP = 34.dp
++private val FOOTER_GAP = 12.dp
++private val FOOTER_SIZE = 8.sp
++private val BOTTOM_PAD = 26.dp
++private val FLOWER_SIZE = 104.dp
++
++/**
++ * 卡片排好版之后的一切：每一段文字的排版结果 + 该画在哪个 y + 总高度。
++ *
++ * 先量后排的原因：卡片高度要跟着正文行数走 —— 三行出矮卡，二十行出长卡，
++ * 不会留下大片空白。
++ */
++data class ExcerptMetrics(
++    val width: Float,
++    val height: Float,
++    val date: TextLayoutResult?,
++    val dateY: Float,
++    val dateRuleStart: Offset,
++    val dateRuleEnd: Offset,
++    val body: TextLayoutResult,
++    val bodyY: Float,
++    val caption: TextLayoutResult?,
++    val captionY: Float,
++    val signature: TextLayoutResult?,
++    val signatureY: Float,
++    val ruleStart: Offset,
++    val ruleEnd: Offset,
++    val footer: TextLayoutResult?,
++    val footerY: Float,
++)
++
++/** 量一次，把坐标全算好 */
++fun measureExcerpt(
++    measurer: TextMeasurer,
++    density: Density,
++    display: DisplaySetting,
++    data: ExcerptData,
++    fontFamily: FontFamily,
++    width: Float,
++): ExcerptMetrics = with(density) {
++    val margin = MARGIN.toPx()
++    val contentWidth = (width - margin * 2).roundToInt().coerceAtLeast(1)
++
++    fun small(text: String, size: TextUnit, color: Color): TextLayoutResult? =
++        text.takeIf { it.isNotBlank() }?.let {
++            measurer.measure(
++                text = AnnotatedString(it),
++                style = TextStyle(fontSize = size, fontFamily = fontFamily, color = color),
++                constraints = Constraints(maxWidth = contentWidth),
++            )
++        }
++
++    val textColor = Color(display.excerptTextColor)
++    val dimColor = Color(display.excerptDimColor)
++
++    val body = measurer.measure(
++        text = AnnotatedString(data.text),
++        style = TextStyle(
++            fontSize = BODY_SIZE,
++            lineHeight = BODY_LINE,
++            fontFamily = fontFamily,
++            color = textColor,
++        ),
++        constraints = Constraints(maxWidth = contentWidth),
++    )
++
++    val date = small(data.date, DATE_SIZE, dimColor)
++    val caption = small(data.caption, CAPTION_SIZE, textColor)
++    val signature = small(data.signature, SIGNATURE_SIZE, dimColor)
++    val footer = small(display.excerptFooterText, FOOTER_SIZE, dimColor.copy(alpha = 0.85f))
++
++    val dateY = TOP_PAD.toPx()
++    val dateRuleY = dateY + DATE_RULE_GAP.toPx()
++    val bodyY = dateRuleY + BODY_TOP_GAP.toPx()
++
++    var y = bodyY + body.size.height
++    val captionY = y + CAPTION_GAP.toPx()
++    if (caption != null) {
++        y = captionY + caption.size.height + SIGNATURE_GAP.toPx()
++    } else if (signature != null) {
++        // 没有文案时，署名直接跟在正文后面，别留一段空
++        y = y + CAPTION_GAP.toPx()
++    }
++
++    val signatureY = y
++    y += signature?.size?.height ?: 0f
++
++    val ruleY = y + RULE_GAP.toPx()
++    val footerY = ruleY + FOOTER_GAP.toPx()
++    val height = footerY + (footer?.size?.height ?: 0f) + BOTTOM_PAD.toPx()
++
++    ExcerptMetrics(
++        width = width,
++        height = height,
++        date = date,
++        dateY = dateY,
++        dateRuleStart = Offset(margin, dateRuleY),
++        dateRuleEnd = Offset(margin + DATE_RULE_LEN.toPx(), dateRuleY),
++        body = body,
++        bodyY = bodyY,
++        caption = caption,
++        captionY = captionY,
++        signature = signature,
++        signatureY = signatureY,
++        ruleStart = Offset(margin, ruleY),
++        ruleEnd = Offset(width - margin, ruleY),
++        footer = footer,
++        footerY = footerY,
++    )
++}
++
++/**
++ * 真正画。**预览和导出都调这一个**，所以两边一模一样。
++ *
++ * 坐标全部是设计坐标（宽 = metrics.width），画到别的尺寸时由调用方整体缩放。
++ */
++fun DrawScope.drawExcerptCard(
++    display: DisplaySetting,
++    metrics: ExcerptMetrics,
++    flower: ImageBitmap?,
++) {
++    val dimColor = Color(display.excerptDimColor)
++    val margin = MARGIN.toPx()
++
++    // 底
++    drawRect(color = Color(display.excerptBackgroundColor), size = Size(metrics.width, metrics.height))
++
++    // 那朵花：当印章用，压在一个角上，淡淡的，不铺满
++    if (flower != null && display.excerptFlowerCorner != ExcerptFlowerCorner.NONE) {
++        val fs = FLOWER_SIZE.toPx()
++        val overhang = fs * 0.16f
++        val topLeft = when (display.excerptFlowerCorner) {
++            ExcerptFlowerCorner.TOP_LEFT -> Offset(-overhang, -overhang)
++            ExcerptFlowerCorner.TOP_RIGHT -> Offset(metrics.width - fs + overhang, -overhang)
++            ExcerptFlowerCorner.BOTTOM_RIGHT -> Offset(
++                metrics.width - fs + overhang,
++                metrics.height - fs + overhang,
++            )
++            ExcerptFlowerCorner.NONE -> Offset.Zero
++        }
++        drawImage(
++            image = flower,
++            alpha = display.excerptFlowerAlpha.coerceIn(0f, 1f),
++            dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
++            dstSize = IntSize(fs.roundToInt(), fs.roundToInt()),
++        )
++    }
++
++    // 日期 + 一条短线
++    metrics.date?.let {
++        drawText(it, topLeft = Offset(margin, metrics.dateY))
++        drawLine(
++            color = dimColor.copy(alpha = 0.35f),
++            start = metrics.dateRuleStart,
++            end = metrics.dateRuleEnd,
++            strokeWidth = 1.dp.toPx(),
++        )
++    }
++
++    // 正文
++    drawText(metrics.body, topLeft = Offset(margin, metrics.bodyY))
++
++    // 那一行文案
++    metrics.caption?.let { drawText(it, topLeft = Offset(margin, metrics.captionY)) }
++
++    // 署名
++    metrics.signature?.let { drawText(it, topLeft = Offset(margin, metrics.signatureY)) }
++
++    // 底部细线 + 固定小字
++    drawLine(
++        color = dimColor.copy(alpha = 0.22f),
++        start = metrics.ruleStart,
++        end = metrics.ruleEnd,
++        strokeWidth = 1.dp.toPx(),
++    )
++    metrics.footer?.let { drawText(it, topLeft = Offset(margin, metrics.footerY)) }
++}
++
++/** 书摘用的字体：默认宋体，也能跟随聊天正文那套 */
++@Composable
++fun rememberExcerptFontFamily(display: DisplaySetting): FontFamily {
++    val context = LocalContext.current
++    return remember(display.excerptFont, display.chatCustomFontPath) {
++        resolveFontFamily(context, display.excerptFont, display.chatCustomFontPath)
++    }
++}
++
++/** 预览用的小窗：按同比例缩一下，所见即所得 */
++@Composable
++fun ExcerptCardPreview(
++    display: DisplaySetting,
++    data: ExcerptData,
++    modifier: Modifier = Modifier,
++) {
++    val measurer = rememberTextMeasurer()
++    val density = LocalDensity.current
++    val fontFamily = rememberExcerptFontFamily(display)
++    val flower = ImageBitmap.imageResource(R.mipmap.ic_launcher_foreground)
++    val designWidth = with(density) { CARD_WIDTH.toPx() }
++
++    val metrics = remember(display, data, fontFamily, designWidth, density) {
++        measureExcerpt(measurer, density, display, data, fontFamily, designWidth)
++    }
++
++    Canvas(
++        modifier = modifier
++            .width(232.dp)
++            .aspectRatio((metrics.width / metrics.height).coerceAtLeast(0.2f))
++    ) {
++        val k = size.width / metrics.width
++        scale(k, k, pivot = Offset.Zero) {
++            drawExcerptCard(display = display, metrics = metrics, flower = flower)
++        }
++    }
++}
++
++/** 把卡片画成一张图片（导出用） */
++fun renderExcerptBitmap(
++    density: Density,
++    display: DisplaySetting,
++    metrics: ExcerptMetrics,
++    flower: ImageBitmap?,
++): ImageBitmap {
++    val w = metrics.width.roundToInt().coerceAtLeast(1)
++    val h = metrics.height.roundToInt().coerceAtLeast(1)
++    val bitmap = ImageBitmap(w, h)
++    val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
++    CanvasDrawScope().draw(
++        density = density,
++        layoutDirection = LayoutDirection.Ltr,
++        canvas = canvas,
++        size = Size(w.toFloat(), h.toFloat()),
++    ) {
++        drawExcerptCard(display = display, metrics = metrics, flower = flower)
++    }
++    return bitmap
++}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessage.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessage.kt
 index a18dd69..a847f32 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessage.kt
@@ -4501,10 +4880,29 @@ index a18dd69..a847f32 100644
                          }
                      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessageActions.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessageActions.kt
-index 20f0c33..015bddc 100644
+index 20f0c33..6d15496 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessageActions.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessageActions.kt
-@@ -63,6 +63,7 @@ import me.rerere.rikkahub.utils.copyMessageToClipboard
+@@ -47,6 +47,7 @@ import me.rerere.hugeicons.stroke.Edit01
+ import me.rerere.hugeicons.stroke.FavouriteCircle
+ import me.rerere.hugeicons.stroke.GitFork
+ import me.rerere.hugeicons.stroke.MoreVertical
++import me.rerere.hugeicons.stroke.QuillWrite01
+ import me.rerere.hugeicons.stroke.Refresh03
+ import me.rerere.hugeicons.stroke.Share04
+ import me.rerere.hugeicons.stroke.StopCircle
+@@ -54,15 +55,18 @@ import me.rerere.hugeicons.stroke.TextSelection
+ import me.rerere.hugeicons.stroke.Translate
+ import me.rerere.hugeicons.stroke.VolumeHigh
+ import me.rerere.hugeicons.stroke.WebDesign01
++import me.rerere.rikkahub.Screen
+ import me.rerere.rikkahub.R
+ import me.rerere.rikkahub.data.model.MessageNode
+ import me.rerere.rikkahub.ui.components.ui.RikkaConfirmDialog
++import me.rerere.rikkahub.ui.context.LocalNavController
+ import me.rerere.rikkahub.ui.context.LocalSettings
+ import me.rerere.rikkahub.ui.context.LocalTTSState
+ import me.rerere.rikkahub.utils.copyMessageToClipboard
  import me.rerere.rikkahub.utils.extractQuotedContentAsText
  import me.rerere.rikkahub.utils.removeBracketedContent
  import me.rerere.rikkahub.utils.toLocalString
@@ -4512,7 +4910,39 @@ index 20f0c33..015bddc 100644
  import me.rerere.rikkahub.utils.toMessageTimeString
  import java.util.Locale
  
-@@ -200,9 +201,18 @@ fun ColumnScope.ChatMessageActionButtons(
+@@ -78,6 +82,7 @@ fun ColumnScope.ChatMessageActionButtons(
+ ) {
+     val context = LocalContext.current
+     val settings = LocalSettings.current
++    val navController = LocalNavController.current
+     var isPendingDelete by remember { mutableStateOf(false) }
+     var showTranslateDialog by remember { mutableStateOf(false) }
+     var showRegenerateConfirm by remember { mutableStateOf(false) }
+@@ -123,6 +128,23 @@ fun ColumnScope.ChatMessageActionButtons(
+             tint = actionIconColor
+         )
+ 
++        // 书摘：把这条回复整段当草稿打开，在里面删减或选段，做成一张卡片图。
++        // 放在「复制 / 重生成」后面，是这一排的第三个。
++        Icon(
++            imageVector = HugeIcons.QuillWrite01,
++            contentDescription = "书摘",
++            modifier = Modifier
++                .clip(CircleShape)
++                .clickable(
++                    interactionSource = remember { MutableInteractionSource() },
++                    indication = LocalIndication.current,
++                    onClick = { navController.navigate(Screen.ExcerptEditor(message.toText())) },
++                )
++                .padding(8.dp)
++                .size(16.dp),
++            tint = actionIconColor
++        )
++
+         if (message.role == MessageRole.ASSISTANT) {
+             val tts = LocalTTSState.current
+             val isSpeaking by tts.isSpeaking.collectAsState()
+@@ -200,9 +222,18 @@ fun ColumnScope.ChatMessageActionButtons(
              onUpdate = onUpdate,
          )
  
@@ -9217,6 +9647,310 @@ index 370fcc5..2901a13 100644
      } else {
          Color.Transparent
      }
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
+new file mode 100644
+index 0000000..39da1b0
+--- /dev/null
++++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
+@@ -0,0 +1,298 @@
++package me.rerere.rikkahub.ui.pages.excerpt
++
++import android.content.ContentValues
++import android.content.Context
++import android.graphics.Bitmap
++import android.os.Build
++import android.provider.MediaStore
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.material3.Button
++import androidx.compose.material3.LargeFlexibleTopAppBar
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Scaffold
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.TopAppBarDefaults
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.asAndroidBitmap
++import androidx.compose.ui.input.nestedscroll.nestedScroll
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.res.imageResource
++import androidx.compose.ui.text.TextRange
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.input.TextFieldValue
++import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.core.content.ContextCompat
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.dokar.sonner.ToastType
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++import androidx.core.graphics.drawable.toBitmap
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import me.rerere.rikkahub.R
++import me.rerere.rikkahub.data.datastore.SettingsStore
++import me.rerere.rikkahub.ui.components.excerpt.ExcerptCardPreview
++import me.rerere.rikkahub.ui.components.excerpt.ExcerptData
++import me.rerere.rikkahub.ui.components.excerpt.measureExcerpt
++import me.rerere.rikkahub.ui.components.excerpt.rememberExcerptFontFamily
++import me.rerere.rikkahub.ui.components.excerpt.renderExcerptBitmap
++import me.rerere.rikkahub.ui.components.nav.BackButton
++import me.rerere.rikkahub.ui.components.ui.CardGroup
++import me.rerere.rikkahub.ui.context.LocalToaster
++import me.rerere.rikkahub.ui.theme.CustomColors
++import me.rerere.rikkahub.utils.plus
++import org.koin.compose.koinInject
++
++/**
++ * 书摘生成页。
++ *
++ * 进来时整条回复都在正文框里，像一张草稿纸：
++ * - 不要的段落直接删；
++ * - 只想留一句，就把它选起来，点「只用选中的」。
++ *
++ * 下面三项（文案 / 署名 / 日期）只在这一次有效，不进设置。
++ * 样式（底色、字体、花、底部小字）全部来自设置页，这里不管。
++ */
++@Composable
++fun ExcerptEditorPage(initialText: String) {
++    val settingsStore = koinInject<SettingsStore>()
++    val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
++    val display = settings.displaySetting
++
++    val context = LocalContext.current
++    val toaster = LocalToaster.current
++    val scope = rememberCoroutineScope()
++
++    var body by remember {
++        mutableStateOf(TextFieldValue(initialText, selection = TextRange(initialText.length)))
++    }
++    var caption by remember {
++        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultText else "")
++    }
++    var signature by remember {
++        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultSignature else "")
++    }
++    var date by remember {
++        mutableStateOf(
++            SimpleDateFormat("yyyy · MM · dd", Locale.getDefault()).format(Date())
++        )
++    }
++
++    val hasSelection = !body.selection.collapsed
++    val preview = ExcerptData(
++        text = body.text.ifBlank { " " },
++        caption = caption.trim(),
++        signature = signature.trim(),
++        date = date.trim(),
++    )
++
++    val measurer = rememberTextMeasurer()
++    val density = LocalDensity.current
++    val fontFamily = rememberExcerptFontFamily(display)
++    val flower = remember(context) { flowerFrom(context) }
++
++    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
++
++    Scaffold(
++        topBar = {
++            LargeFlexibleTopAppBar(
++                title = { Text("书摘") },
++                navigationIcon = { BackButton() },
++                scrollBehavior = scrollBehavior,
++                colors = CustomColors.topBarColors
++            )
++        },
++        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
++        containerColor = CustomColors.topBarColors.containerColor
++    ) { padding ->
++        LazyColumn(
++            modifier = Modifier.fillMaxSize(),
++            contentPadding = padding + PaddingValues(8.dp),
++            verticalArrangement = Arrangement.spacedBy(16.dp)
++        ) {
++            item {
++                Column(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalAlignment = Alignment.CenterHorizontally,
++                ) {
++                    ExcerptCardPreview(display = display, data = preview)
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("正文") },
++                ) {
++                    item(
++                        headlineContent = { Text("这一段会印在卡片上") },
++                        supportingContent = {
++                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                                BasicTextField(
++                                    value = body,
++                                    onValueChange = { body = it },
++                                    textStyle = TextStyle(
++                                        fontSize = 14.sp,
++                                        lineHeight = 22.sp,
++                                        color = MaterialTheme.colorScheme.onSurface,
++                                    ),
++                                    modifier = Modifier
++                                        .fillMaxWidth()
++                                        .padding(vertical = 4.dp),
++                                )
++                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                                    TextButton(
++                                        enabled = hasSelection,
++                                        onClick = {
++                                            val sel = body.selection
++                                            if (!sel.collapsed) {
++                                                val picked = body.text.substring(
++                                                    sel.min.coerceIn(0, body.text.length),
++                                                    sel.max.coerceIn(0, body.text.length),
++                                                )
++                                                body = TextFieldValue(picked, selection = TextRange(picked.length))
++                                            }
++                                        },
++                                    ) { Text("只用选中的") }
++                                    TextButton(
++                                        onClick = {
++                                            body = TextFieldValue("", selection = TextRange(0))
++                                        },
++                                    ) { Text("清空") }
++                                }
++                            }
++                        },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("这一张上的其他字") },
++                ) {
++                    item(
++                        headlineContent = {
++                            OutlinedTextField(
++                                value = caption,
++                                onValueChange = { if (it.length <= 24) caption = it },
++                                label = { Text("那一行文案（可留空）") },
++                                singleLine = true,
++                                modifier = Modifier.fillMaxWidth(),
++                            )
++                        },
++                    )
++                    item(
++                        headlineContent = {
++                            OutlinedTextField(
++                                value = signature,
++                                onValueChange = { if (it.length <= 24) signature = it },
++                                label = { Text("署名（可留空）") },
++                                singleLine = true,
++                                modifier = Modifier.fillMaxWidth(),
++                            )
++                        },
++                    )
++                    item(
++                        headlineContent = {
++                            OutlinedTextField(
++                                value = date,
++                                onValueChange = { if (it.length <= 24) date = it },
++                                label = { Text("日期") },
++                                singleLine = true,
++                                modifier = Modifier.fillMaxWidth(),
++                            )
++                        },
++                    )
++                }
++            }
++
++            item {
++                Button(
++                    onClick = {
++                        scope.launch {
++                            val ok = withContext(Dispatchers.Default) {
++                                runCatching {
++                                    val designWidth = with(density) { 360.dp.toPx() }
++                                    val metrics = measureExcerpt(
++                                        measurer = measurer,
++                                        density = density,
++                                        display = display,
++                                        data = preview,
++                                        fontFamily = fontFamily,
++                                        width = designWidth,
++                                    )
++                                    val bitmap = renderExcerptBitmap(
++                                        density = density,
++                                        display = display,
++                                        metrics = metrics,
++                                        flower = flower,
++                                    )
++                                    saveToGallery(context, bitmap.asAndroidBitmap())
++                                }.getOrDefault(false)
++                            }
++                            toaster.show(
++                                message = if (ok) "已保存到相册（Pictures/Eternity）" else "保存失败，再试一次",
++                                type = if (ok) ToastType.Success else ToastType.Error,
++                            )
++                        }
++                    },
++                    modifier = Modifier
++                        .fillMaxWidth()
++                        .padding(horizontal = 16.dp, vertical = 8.dp),
++                ) {
++                    Text("保存图片")
++                }
++            }
++        }
++    }
++}
++
++/** 书摘卡片上那朵花（App 图标里的百合花） */
++private fun flowerFrom(context: Context): ImageBitmap? = runCatching {
++    val drawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher_foreground)
++        ?: return@runCatching null
++    drawable.toBitmap().asImageBitmap()
++}.getOrNull()
++
++/** 存进系统相册：Android 10+ 用 MediaStore 的 RELATIVE_PATH，不用权限 */
++private fun saveToGallery(context: Context, bitmap: Bitmap): Boolean = runCatching {
++    val name = "excerpt_${System.currentTimeMillis()}.png"
++    val values = ContentValues().apply {
++        put(MediaStore.Images.Media.DISPLAY_NAME, name)
++        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Eternity")
++        }
++    }
++    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
++        ?: return@runCatching false
++    context.contentResolver.openOutputStream(uri)?.use { out ->
++        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
++        true
++    } ?: false
++}.getOrDefault(false)
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
 index 9606588..f6e1a16 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/extensions/PromptPage.kt
@@ -10279,11 +11013,479 @@ index 0000000..f711850
 +        )
 +    }
 +}
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingExcerptPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingExcerptPage.kt
+new file mode 100644
+index 0000000..f0d1da3
+--- /dev/null
++++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingExcerptPage.kt
+@@ -0,0 +1,454 @@
++package me.rerere.rikkahub.ui.pages.setting
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.LargeFlexibleTopAppBar
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Scaffold
++import androidx.compose.material3.SegmentedButton
++import androidx.compose.material3.SegmentedButtonDefaults
++import androidx.compose.material3.SingleChoiceSegmentedButtonRow
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.TopAppBarDefaults
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.input.nestedscroll.nestedScroll
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlin.math.roundToInt
++import me.rerere.rikkahub.data.datastore.ChatFontFamily
++import me.rerere.rikkahub.data.datastore.DisplaySetting
++import me.rerere.rikkahub.data.datastore.ExcerptFlowerCorner
++import me.rerere.rikkahub.ui.components.excerpt.ExcerptCardPreview
++import me.rerere.rikkahub.ui.components.excerpt.ExcerptData
++import me.rerere.rikkahub.ui.components.nav.BackButton
++import me.rerere.rikkahub.ui.components.ui.CardGroup
++import me.rerere.rikkahub.ui.components.ui.ColorPickerDialog
++import me.rerere.rikkahub.ui.components.ui.pushRecentColor
++import me.rerere.rikkahub.ui.theme.CustomColors
++import me.rerere.rikkahub.utils.plus
++import org.koin.androidx.compose.koinViewModel
++
++/** 花的四个位置 */
++private val FLOWER_CORNERS = listOf(
++    ExcerptFlowerCorner.TOP_RIGHT to "右上",
++    ExcerptFlowerCorner.TOP_LEFT to "左上",
++    ExcerptFlowerCorner.BOTTOM_RIGHT to "右下",
++    ExcerptFlowerCorner.NONE to "不盖",
++)
++
++/** 字体四档 */
++private val EXCERPT_FONTS = listOf(
++    ChatFontFamily.SERIF to "宋体",
++    ChatFontFamily.DEFAULT to "默认",
++    ChatFontFamily.MONOSPACE to "等宽",
++    ChatFontFamily.CUSTOM to "自定义",
++)
++
++/** 预览用的示例内容：文案和署名默认是空的，预览得拿点字才看得出效果 */
++private val SAMPLE_CARD = ExcerptData(
++    text = "一只白鹭扇动着翅膀越过教堂；从容，自在，它很清楚自己要去往何方。洁白，缥缈，全神贯注，天空不断遮掩；展开，攒动，停留，永无止境。",
++    caption = "示例文案",
++    signature = "示例署名",
++    date = "2026 · 05 · 21",
++)
++
++/**
++ * 书摘设置页。
++ *
++ * 这里只管**样式**：底色、字体、花在哪、花多浓、最底下那行小字，以及「要不要预填文案和署名」。
++ * 每次生成时的那条内容、那一行字、那个署名，都在生成那一页现填，不在这里。
++ */
++@Composable
++fun SettingExcerptPage(vm: SettingVM = koinViewModel()) {
++    val settings by vm.settings.collectAsStateWithLifecycle()
++    var display by remember(settings) { mutableStateOf(settings.displaySetting) }
++
++    fun update(next: DisplaySetting) {
++        display = next
++        vm.updateSettings(settings.copy(displaySetting = next))
++    }
++
++    var colorTarget by remember { mutableStateOf<String?>(null) }
++    var editingFooter by remember { mutableStateOf(false) }
++    var footerDraft by remember { mutableStateOf("") }
++    var editingCaption by remember { mutableStateOf(false) }
++    var captionDraft by remember { mutableStateOf("") }
++    var editingSignature by remember { mutableStateOf(false) }
++    var signatureDraft by remember { mutableStateOf("") }
++
++    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
++
++    Scaffold(
++        topBar = {
++            LargeFlexibleTopAppBar(
++                title = { Text("书摘") },
++                navigationIcon = { BackButton() },
++                scrollBehavior = scrollBehavior,
++                colors = CustomColors.topBarColors
++            )
++        },
++        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
++        containerColor = CustomColors.topBarColors.containerColor
++    ) { padding ->
++        LazyColumn(
++            modifier = Modifier.fillMaxSize(),
++            contentPadding = padding + PaddingValues(8.dp),
++            verticalArrangement = Arrangement.spacedBy(16.dp)
++        ) {
++            item {
++                Column(
++                    modifier = Modifier
++                        .fillMaxWidth()
++                        .padding(vertical = 4.dp),
++                    horizontalAlignment = Alignment.CenterHorizontally,
++                    verticalArrangement = Arrangement.spacedBy(6.dp),
++                ) {
++                    ExcerptCardPreview(display = display, data = SAMPLE_CARD)
++                    Text(
++                        text = "预览 · 实际生成时换成你选的内容",
++                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
++                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("配色") },
++                ) {
++                    item(
++                        headlineContent = { Text("底色") },
++                        trailingContent = {
++                            ColorRow(display.excerptBackgroundColor) { colorTarget = "bg" }
++                        },
++                    )
++                    item(
++                        headlineContent = { Text("正文字色") },
++                        trailingContent = {
++                            ColorRow(display.excerptTextColor) { colorTarget = "text" }
++                        },
++                    )
++                    item(
++                        headlineContent = { Text("日期和小字") },
++                        trailingContent = {
++                            ColorRow(display.excerptDimColor) { colorTarget = "dim" }
++                        },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("字体") },
++                ) {
++                    item(
++                        headlineContent = { Text("正文字体") },
++                        supportingContent = {
++                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
++                                    EXCERPT_FONTS.forEachIndexed { index, (font, label) ->
++                                        SegmentedButton(
++                                            selected = display.excerptFont == font,
++                                            onClick = { update(display.copy(excerptFont = font)) },
++                                            shape = SegmentedButtonDefaults.itemShape(index = index, count = EXCERPT_FONTS.size),
++                                        ) { Text(label) }
++                                    }
++                                }
++                                Text(
++                                    if (display.excerptFont == ChatFontFamily.CUSTOM && display.chatCustomFontPath.isBlank()) {
++                                        "还没导入自定义字体：去「字体与排版」里导一个，这里就能用"
++                                    } else {
++                                        "宋体最适合摘录；想跟聊天正文一致就选「默认」配你导入的字体"
++                                    }
++                                )
++                            }
++                        },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("那朵花") },
++                ) {
++                    item(
++                        headlineContent = { Text("盖在哪个角") },
++                        supportingContent = {
++                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
++                                FLOWER_CORNERS.forEachIndexed { index, (corner, label) ->
++                                    SegmentedButton(
++                                        selected = display.excerptFlowerCorner == corner,
++                                        onClick = { update(display.copy(excerptFlowerCorner = corner)) },
++                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = FLOWER_CORNERS.size),
++                                    ) { Text(label) }
++                                }
++                            }
++                        },
++                    )
++                    item(
++                        headlineContent = { Text("浓淡") },
++                        supportingContent = {
++                            Row(
++                                modifier = Modifier.fillMaxWidth(),
++                                verticalAlignment = Alignment.CenterVertically,
++                                horizontalArrangement = Arrangement.spacedBy(8.dp),
++                            ) {
++                                Slider(
++                                    value = display.excerptFlowerAlpha.coerceIn(0f, 1f),
++                                    onValueChange = { update(display.copy(excerptFlowerAlpha = (it * 20).roundToInt() / 20f)) },
++                                    valueRange = 0f..1f,
++                                    steps = 19,
++                                    modifier = Modifier.weight(1f),
++                                )
++                                Text("${(display.excerptFlowerAlpha * 100).roundToInt()}%")
++                            }
++                        },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("底部那行小字") },
++                ) {
++                    item(
++                        onClick = {
++                            footerDraft = display.excerptFooterText
++                            editingFooter = true
++                        },
++                        headlineContent = { Text("内容") },
++                        supportingContent = {
++                            Text(
++                                if (display.excerptFooterText.isBlank()) "现在不显示"
++                                else "现在显示：${display.excerptFooterText}"
++                            )
++                        },
++                        trailingContent = {
++                            TextButton(onClick = {
++                                footerDraft = display.excerptFooterText
++                                editingFooter = true
++                            }) { Text("修改") }
++                        },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("生成时要不要预填") },
++                ) {
++                    item(
++                        headlineContent = { Text("使用默认文案和署名") },
++                        supportingContent = {
++                            Text(
++                                if (display.excerptUseDefaults) {
++                                    "生成时会先把下面两项填好，那一页里照样能改"
++                                } else {
++                                    "每次生成时这两格都是空的，你自己填"
++                                }
++                            )
++                        },
++                        trailingContent = {
++                            Switch(
++                                checked = display.excerptUseDefaults,
++                                onCheckedChange = { update(display.copy(excerptUseDefaults = it)) },
++                            )
++                        },
++                    )
++                    if (display.excerptUseDefaults) {
++                        item(
++                            onClick = {
++                                captionDraft = display.excerptDefaultText
++                                editingCaption = true
++                            },
++                            headlineContent = { Text("默认文案") },
++                            supportingContent = {
++                                Text(
++                                    if (display.excerptDefaultText.isBlank()) "空着（不预填）"
++                                    else display.excerptDefaultText
++                                )
++                            },
++                            trailingContent = {
++                                TextButton(onClick = {
++                                    captionDraft = display.excerptDefaultText
++                                    editingCaption = true
++                                }) { Text("修改") }
++                            },
++                        )
++                        item(
++                            onClick = {
++                                signatureDraft = display.excerptDefaultSignature
++                                editingSignature = true
++                            },
++                            headlineContent = { Text("默认署名") },
++                            supportingContent = {
++                                Text(
++                                    if (display.excerptDefaultSignature.isBlank()) "空着（不预填）"
++                                    else display.excerptDefaultSignature
++                                )
++                            },
++                            trailingContent = {
++                                TextButton(onClick = {
++                                    signatureDraft = display.excerptDefaultSignature
++                                    editingSignature = true
++                                }) { Text("修改") }
++                            },
++                        )
++                    }
++                }
++            }
++
++            item {
++                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
++                    Text(
++                        text = "聊天里长按一条消息 → 点「书摘」→ 在那一页里删减正文、填那一行文案和署名 → 保存图片。",
++                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
++                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
++            }
++        }
++    }
++
++    // 三个取色盘共用一套
++    colorTarget?.let { target ->
++        val initial = when (target) {
++            "bg" -> display.excerptBackgroundColor
++            "text" -> display.excerptTextColor
++            else -> display.excerptDimColor
++        }
++        ColorPickerDialog(
++            title = when (target) {
++                "bg" -> "底色"
++                "text" -> "正文字色"
++                else -> "日期和小字"
++            },
++            initialColor = initial,
++            fallbackColor = Color(initial),
++            recentColors = display.recentColors,
++            onRecentColorsChange = { update(display.copy(recentColors = it)) },
++            onDismiss = { colorTarget = null },
++            onConfirm = { color ->
++                update(
++                    when (target) {
++                        "bg" -> display.copy(excerptBackgroundColor = color, recentColors = pushRecentColor(display.recentColors, color))
++                        "text" -> display.copy(excerptTextColor = color, recentColors = pushRecentColor(display.recentColors, color))
++                        else -> display.copy(excerptDimColor = color, recentColors = pushRecentColor(display.recentColors, color))
++                    }
++                )
++                colorTarget = null
++            },
++        )
++    }
++
++    if (editingFooter) {
++        SimpleEditDialog(
++            title = "底部那行小字",
++            value = footerDraft,
++            hint = "留空就不显示",
++            onDismiss = { editingFooter = false },
++            onConfirm = {
++                update(display.copy(excerptFooterText = it))
++                editingFooter = false
++            },
++        )
++    }
++    if (editingCaption) {
++        SimpleEditDialog(
++            title = "默认文案",
++            value = captionDraft,
++            hint = "生成时预填在这，可以随时改",
++            onDismiss = { editingCaption = false },
++            onConfirm = {
++                update(display.copy(excerptDefaultText = it))
++                editingCaption = false
++            },
++        )
++    }
++    if (editingSignature) {
++        SimpleEditDialog(
++            title = "默认署名",
++            value = signatureDraft,
++            hint = "生成时预填在这，可以随时改",
++            onDismiss = { editingSignature = false },
++            onConfirm = {
++                update(display.copy(excerptDefaultSignature = it))
++                editingSignature = false
++            },
++        )
++    }
++}
++
++/** 当前色块 + 「选颜色」 */
++@Composable
++private fun ColorRow(value: Long, onClick: () -> Unit) {
++    Row(
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(6.dp),
++    ) {
++        Box(
++            modifier = Modifier
++                .size(26.dp)
++                .clip(CircleShape)
++                .background(Color(value))
++        )
++        TextButton(onClick = onClick) { Text("选颜色") }
++    }
++}
++
++@Composable
++private fun SimpleEditDialog(
++    title: String,
++    value: String,
++    hint: String,
++    onDismiss: () -> Unit,
++    onConfirm: (String) -> Unit,
++) {
++    var draft by remember { mutableStateOf(value) }
++    AlertDialog(
++        onDismissRequest = onDismiss,
++        title = { Text(title) },
++        text = {
++            OutlinedTextField(
++                value = draft,
++                onValueChange = { if (it.length <= 40) draft = it },
++                label = { Text(hint) },
++                singleLine = true,
++                modifier = Modifier.fillMaxWidth(),
++            )
++        },
++        confirmButton = {
++            TextButton(onClick = { onConfirm(draft.trim()) }) { Text("保存") }
++        },
++        dismissButton = {
++            TextButton(onClick = onDismiss) { Text("取消") }
++        },
++    )
++}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt
-index bad86ed..a2f5446 100644
+index bad86ed..b365f6f 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt
-@@ -195,6 +195,14 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
+@@ -58,6 +58,7 @@ import me.rerere.hugeicons.stroke.LookTop
+ import me.rerere.hugeicons.stroke.McpServer
+ import me.rerere.hugeicons.stroke.Megaphone01
+ import me.rerere.hugeicons.stroke.Package
++import me.rerere.hugeicons.stroke.QuillWrite01
+ import me.rerere.hugeicons.stroke.ServerStack01
+ import me.rerere.hugeicons.stroke.Settings03
+ import me.rerere.hugeicons.stroke.Share04
+@@ -195,6 +196,20 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                          supportingContent = { Text(stringResource(R.string.setting_page_assistant_desc)) },
                          headlineContent = { Text(stringResource(R.string.setting_page_assistant)) },
                      )
@@ -10294,6 +11496,12 @@ index bad86ed..a2f5446 100644
 +                        leadingContent = { Icon(HugeIcons.Book01, null) },
 +                        supportingContent = { Text("管理提示词注入和世界书，支持分组收纳") },
 +                        headlineContent = { Text("提示词与世界书") },
++                    )
++                    item(
++                        onClick = { navController.navigate(Screen.SettingExcerpt) },
++                        leadingContent = { Icon(HugeIcons.QuillWrite01, null) },
++                        headlineContent = { Text("书摘") },
++                        supportingContent = { Text("长按消息做成一张卡片图，样式在这里定") },
 +                    )
                      item(
                          onClick = { navController.navigate(Screen.Extensions) },
