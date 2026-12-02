@@ -9662,10 +9662,10 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..f0366d6
+index 0000000..fd4eefc
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,348 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
 +import android.content.ContentValues
@@ -9681,6 +9681,8 @@ index 0000000..f0366d6
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
 +import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
 +import androidx.compose.foundation.shape.RoundedCornerShape
 +import androidx.compose.foundation.text.BasicTextField
 +import androidx.compose.material3.Button
