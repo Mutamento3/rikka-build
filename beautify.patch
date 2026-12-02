@@ -9662,10 +9662,10 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..36844ac
+index 0000000..1d084cf
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,343 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
 +import android.content.ContentValues
@@ -9755,13 +9755,15 @@ index 0000000..36844ac
 +    val toaster = LocalToaster.current
 +    val scope = rememberCoroutineScope()
 +
-+    var body by remember {
-+        mutableStateOf(TextFieldValue(initialText, selection = TextRange(initialText.length)))
-+    }
-+    // 默认只读：能长按选字，但**不弹键盘、也不会自己滚动**。
-+    // 之前一进来就是可编辑输入框，点一下键盘弹出来，输入框又去追光标，
-+    // 整页就"咻"地跳走 —— 这个开关就是为那个准备的。
++    // 正文按空行拆成段落，点哪段算哪段。
++    //
++    // 为什么不用「文本框 + 长按选字」：输入框一旦被点就会拿到焦点，而它躺在长列表里，
++    // 系统会为了让光标可见去滚动列表 —— 就是那一下猛跳，设成只读也挡不住。
++    // 按段落点选完全不碰文本选择，不会再弹键盘、也不会跳。
++    var paragraphs by remember(initialText) { mutableStateOf(splitParagraphs(initialText)) }
++    var selected by remember(initialText) { mutableStateOf(paragraphs.indices.toSet()) }
 +    var editing by remember { mutableStateOf(false) }
++    var draft by remember { mutableStateOf(TextFieldValue(initialText, selection = TextRange(initialText.length))) }
 +    var caption by remember {
 +        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultText else "")
 +    }
@@ -9774,9 +9776,11 @@ index 0000000..36844ac
 +        )
 +    }
 +
-+    val hasSelection = !body.selection.collapsed
++    val bodyText = paragraphs
++        .filterIndexed { index, _ -> index in selected }
++        .joinToString("\n\n")
 +    val preview = ExcerptData(
-+        text = body.text.ifBlank { " " },
++        text = bodyText.ifBlank { " " },
 +        caption = caption.trim(),
 +        signature = signature.trim(),
 +        date = date.trim(),
@@ -9821,44 +9825,69 @@ index 0000000..36844ac
 +                    title = { Text("正文") },
 +                ) {
 +                    item(
-+                        headlineContent = { Text("这一段会印在卡片上") },
++                        headlineContent = { Text(if (editing) "现在可以打字改" else "点一下段落，选中/取消") },
 +                        supportingContent = {
 +                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-+                                BasicTextField(
-+                                    value = body,
-+                                    onValueChange = { body = it },
-+                                    readOnly = !editing,
-+                                    textStyle = TextStyle(
-+                                        fontSize = 14.sp,
-+                                        lineHeight = 22.sp,
-+                                        color = MaterialTheme.colorScheme.onSurface,
-+                                    ),
-+                                    modifier = Modifier
-+                                        .fillMaxWidth()
-+                                        .padding(vertical = 4.dp),
-+                                )
++                                if (editing) {
++                                    // 只有点了「编辑」才出现输入框 —— 这时候弹键盘是你要的
++                                    BasicTextField(
++                                        value = draft,
++                                        onValueChange = { draft = it },
++                                        textStyle = TextStyle(
++                                            fontSize = 14.sp,
++                                            lineHeight = 22.sp,
++                                            color = MaterialTheme.colorScheme.onSurface,
++                                        ),
++                                        modifier = Modifier
++                                            .fillMaxWidth()
++                                            .padding(vertical = 4.dp),
++                                    )
++                                } else {
++                                    paragraphs.forEachIndexed { index, paragraph ->
++                                        val isOn = index in selected
++                                        Text(
++                                            text = paragraph,
++                                            style = TextStyle(
++                                                fontSize = 14.sp,
++                                                lineHeight = 22.sp,
++                                                color = if (isOn) {
++                                                    MaterialTheme.colorScheme.onSurface
++                                                } else {
++                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
++                                                },
++                                            ),
++                                            modifier = Modifier
++                                                .fillMaxWidth()
++                                                .clip(RoundedCornerShape(8.dp))
++                                                .background(
++                                                    if (isOn) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
++                                                    else Color.Transparent
++                                                )
++                                                .clickable {
++                                                    selected = if (isOn) selected - index else selected + index
++                                                }
++                                                .padding(horizontal = 8.dp, vertical = 6.dp),
++                                        )
++                                    }
++                                }
 +                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 +                                    TextButton(
-+                                        enabled = hasSelection,
 +                                        onClick = {
-+                                            val sel = body.selection
-+                                            if (!sel.collapsed) {
-+                                                val picked = body.text.substring(
-+                                                    sel.min.coerceIn(0, body.text.length),
-+                                                    sel.max.coerceIn(0, body.text.length),
-+                                                )
-+                                                body = TextFieldValue(picked, selection = TextRange(picked.length))
++                                            if (editing) {
++                                                // 改完收回来：重新分段，默认全选
++                                                val updated = draft.text
++                                                val reparsed = splitParagraphs(updated)
++                                                paragraphs = reparsed
++                                                selected = reparsed.indices.toSet()
++                                                editing = false
++                                            } else {
++                                                draft = TextFieldValue(bodyText, selection = TextRange(bodyText.length))
++                                                editing = true
 +                                            }
 +                                        },
-+                                    ) { Text("只用选中的") }
-+                                    TextButton(
-+                                        onClick = {
-+                                            body = TextFieldValue("", selection = TextRange(0))
-+                                        },
-+                                    ) { Text("清空") }
-+                                    TextButton(onClick = { editing = !editing }) {
-+                                        Text(if (editing) "完成" else "编辑")
-+                                    }
++                                    ) { Text(if (editing) "完成" else "编辑") }
++                                    TextButton(onClick = { selected = paragraphs.indices.toSet() }) { Text("全选") }
++                                    TextButton(onClick = { selected = emptySet() }) { Text("清空") }
 +                                }
 +                            }
 +                        },
@@ -9946,6 +9975,14 @@ index 0000000..36844ac
 +            }
 +        }
 +    }
++}
++
++/** 把一整条回复按空行拆成段落，顺便去掉空段 */
++private fun splitParagraphs(text: String): List<String> {
++    val parts = text.split(Regex("""\n\s*\n"""))
++        .map { it.trim() }
++        .filter { it.isNotEmpty() }
++    return parts.ifEmpty { listOf(text.trim()) }
 +}
 +
 +/** 书摘卡片上那朵花（App 图标里的百合花） */
