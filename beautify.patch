@@ -4298,6 +4298,141 @@ index 0000000..1501dc1
 +    }
 +    return bitmap
 +}
+diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/SelectableBody.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/SelectableBody.kt
+new file mode 100644
+index 0000000..997cc5c
+--- /dev/null
++++ b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/SelectableBody.kt
+@@ -0,0 +1,129 @@
++package me.rerere.rikkahub.ui.components.excerpt
++
++import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.ScrollState
++import androidx.compose.foundation.text.BasicText
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.text.AnnotatedString
++import androidx.compose.ui.text.SpanStyle
++import androidx.compose.ui.text.TextLayoutResult
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.buildAnnotatedString
++import androidx.compose.ui.unit.dp
++
++/**
++ * 可以长按拖选的一段文字 —— 爸爸自己写的那套，**不碰系统剪贴板**。
++ *
++ * 为什么不用系统的选择器：
++ * - 系统那套能选，但**不会把「选了哪几个字」告诉 App**，只能靠「复制」中转一下；
++ * - 而「复制」会占用剪贴板、还会弹提示。
++ *
++ * 这里的做法：长按起一个锚点，拖动时把手指位置换算成字符下标，自己画一层底色。
++ * 松手就把这段文字交出去，剪贴板从头到尾没动过。
++ *
++ * @param text 要显示的全文
++ * @param scrollState 外面那层滚动条，用来在拖到屏幕边缘时自动滚
++ * @param onSelected 松开手指时回调当前选中的文字（没选中就是空）
++ */
++@Composable
++fun SelectableBody(
++    text: String,
++    style: TextStyle,
++    scrollState: ScrollState,
++    onSelected: (String) -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
++    var anchor by remember { mutableIntStateOf(-1) }
++    var focus by remember { mutableIntStateOf(-1) }
++
++    // 正文一变（比如刚把选中的那段替换进来），旧的下标就作废了，必须清空
++    LaunchedEffect(text) {
++        anchor = -1
++        focus = -1
++    }
++
++    val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
++    val bodyColor = MaterialTheme.colorScheme.onSurface
++
++    val shown = remember(text, anchor, focus, highlight, bodyColor) {
++        val base = SpanStyle(color = bodyColor)
++        if (anchor < 0 || focus < 0 || anchor == focus) {
++            AnnotatedString(text, base)
++        } else {
++            val s = minOf(anchor, focus).coerceIn(0, text.length)
++            val e = maxOf(anchor, focus).coerceIn(0, text.length)
++            buildAnnotatedString {
++                append(text)
++                addStyle(base, 0, text.length)
++                if (e > s) addStyle(SpanStyle(background = highlight), s, e)
++            }
++        }
++    }
++
++    // 拖到屏幕上下边缘时，让外面那层自己滚 —— 长文才选得到后面
++    val density = LocalDensity.current
++    val config = LocalConfiguration.current
++    val screenHeight = with(density) { config.screenHeightDp.dp.toPx() }
++
++    BasicText(
++        text = shown,
++        style = style,
++        onTextLayout = { layout = it },
++        modifier = modifier.pointerInput(text) {
++            detectTapGestures(onTap = {
++                anchor = -1
++                focus = -1
++                onSelected("")
++            })
++        }.pointerInput(text) {
++            detectDragGesturesAfterLongPress(
++                onDragStart = { pos ->
++                    val result = layout ?: return@detectDragGesturesAfterLongPress
++                    val offset = result.getOffsetForPosition(pos)
++                    anchor = offset
++                    focus = offset
++                },
++                onDrag = { change, _ ->
++                    val result = layout ?: return@detectDragGesturesAfterLongPress
++                    change.consume()
++                    focus = result.getOffsetForPosition(change.position)
++
++                    // 手指贴近上下沿就滚
++                    val y = change.position.y
++                    val topEdge = scrollState.value + with(density) { 72.dp.toPx() }
++                    val bottomEdge = scrollState.value + screenHeight - with(density) { 220.dp.toPx() }
++                    when {
++                        y < topEdge -> scrollState.dispatchRawDelta(-28f)
++                        y > bottomEdge -> scrollState.dispatchRawDelta(28f)
++                    }
++                },
++                onDragEnd = {
++                    val a = anchor
++                    val f = focus
++                    if (a >= 0 && f >= 0 && a != f) {
++                        val s = minOf(a, f).coerceIn(0, text.length)
++                        val e = maxOf(a, f).coerceIn(0, text.length)
++                        if (e > s) onSelected(text.substring(s, e))
++                    }
++                },
++                onDragCancel = {
++                    anchor = -1
++                    focus = -1
++                },
++            )
++        }
++    )
++}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessage.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessage.kt
 index a18dd69..a847f32 100644
 --- a/app/src/main/java/me/rerere/rikkahub/ui/components/message/ChatMessage.kt
@@ -9662,13 +9797,12 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..018edd8
+index 0000000..aaf4ad5
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,270 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
-+import android.content.ClipboardManager
 +import android.content.ContentValues
 +import android.content.Context
 +import android.graphics.Bitmap
@@ -9681,7 +9815,6 @@ index 0000000..018edd8
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
 +import androidx.compose.foundation.rememberScrollState
-+import androidx.compose.foundation.text.selection.SelectionContainer
 +import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.Button
 +import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -9692,7 +9825,6 @@ index 0000000..018edd8
 +import androidx.compose.material3.TextButton
 +import androidx.compose.material3.TopAppBarDefaults
 +import androidx.compose.runtime.Composable
-+import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
@@ -9724,6 +9856,7 @@ index 0000000..018edd8
 +import me.rerere.rikkahub.data.datastore.SettingsStore
 +import me.rerere.rikkahub.ui.components.excerpt.ExcerptCardPreview
 +import me.rerere.rikkahub.ui.components.excerpt.ExcerptData
++import me.rerere.rikkahub.ui.components.excerpt.SelectableBody
 +import me.rerere.rikkahub.ui.components.excerpt.measureExcerpt
 +import me.rerere.rikkahub.ui.components.excerpt.rememberExcerptFontFamily
 +import me.rerere.rikkahub.ui.components.excerpt.renderExcerptBitmap
@@ -9771,21 +9904,7 @@ index 0000000..018edd8
 +        date = date.trim(),
 +    )
 +
-+    // 「复制」就等于「选中」：拖选完点系统工具栏的复制，正文自动换成那段。
-+    // 不弹键盘、不请求滚动，所以也不会跳。
-+    DisposableEffect(Unit) {
-+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
-+            val text = cm.primaryClip
-+                ?.takeIf { it.itemCount > 0 }
-+                ?.getItemAt(0)
-+                ?.coerceToText(context)
-+                ?.toString()
-+            if (!text.isNullOrBlank()) body = text
-+        }
-+        cm.addPrimaryClipChangedListener(listener)
-+        onDispose { cm.removePrimaryClipChangedListener(listener) }
-+    }
++    val scrollState = rememberScrollState()
 +
 +    val measurer = rememberTextMeasurer()
 +    val density = LocalDensity.current
@@ -9809,7 +9928,7 @@ index 0000000..018edd8
 +        Column(
 +            modifier = Modifier
 +                .fillMaxSize()
-+                .verticalScroll(rememberScrollState())
++                .verticalScroll(scrollState)
 +                .padding(padding)
 +                .padding(8.dp),
 +            verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -9825,24 +9944,24 @@ index 0000000..018edd8
 +                title = { Text("正文") },
 +            ) {
 +                item(
-+                    headlineContent = { Text("长按拖选 → 点系统「复制」→ 正文自动换成那段") },
++                    headlineContent = { Text("长按这段话拖动选择，松手就换成选中的那段") },
 +                    supportingContent = {
 +                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-+                            SelectionContainer {
-+                                Text(
-+                                    text = body,
-+                                    style = TextStyle(
-+                                        fontSize = 14.sp,
-+                                        lineHeight = 22.sp,
-+                                        color = MaterialTheme.colorScheme.onSurface,
-+                                    ),
-+                                    modifier = Modifier
-+                                        .fillMaxWidth()
-+                                        .padding(vertical = 4.dp),
-+                                )
-+                            }
++                            // 爸爸自己写的拖选：不碰剪贴板，拖完松手就把那段交出来
++                            SelectableBody(
++                                text = body,
++                                style = TextStyle(
++                                    fontSize = 14.sp,
++                                    lineHeight = 22.sp,
++                                ),
++                                scrollState = scrollState,
++                                onSelected = { picked -> if (picked.isNotBlank()) body = picked },
++                                modifier = Modifier
++                                    .fillMaxWidth()
++                                    .padding(vertical = 4.dp),
++                            )
 +                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-+
++                                TextButton(onClick = { body = initialText }) { Text("恢复全文") }
 +                                TextButton(onClick = { body = "" }) { Text("清空") }
 +                            }
 +                        }
