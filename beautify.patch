@@ -1858,7 +1858,7 @@ index 0000000..95153bc
 +    }
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
-index 205e822..40df68c 100644
+index 205e822..b74d7cb 100644
 --- a/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 +++ b/app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt
 @@ -144,6 +144,11 @@ class SettingsStore(
@@ -2077,7 +2077,7 @@ index 205e822..40df68c 100644
      val showTokenUsage: Boolean = true,
      val showThinkingContent: Boolean = true,
      val autoCloseThinking: Boolean = true,
-@@ -642,8 +791,200 @@ data class DisplaySetting(
+@@ -642,8 +791,213 @@ data class DisplaySetting(
      val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
      val chatCustomFontPath: String = "",
      val chatCustomFontName: String = "",
@@ -2207,6 +2207,19 @@ index 205e822..40df68c 100644
 +    val excerptBackgroundColor: Long = 0xFF0B0B0E,
 +    // 正文字色
 +    val excerptTextColor: Long = 0xFFEAEAF0,
++    // ── 书摘版式微调 ──
++    // 三处间距（dp）：正文→文案、文案→署名、署名→底下那条线
++    val excerptCaptionGapDp: Float = 22f,
++    val excerptSignatureGapDp: Float = 7f,
++    val excerptRuleGapDp: Float = 30f,
++    // 小字档（sp）：日期、署名、底部那行共用这一个
++    val excerptSmallSizeSp: Float = 8.5f,
++    // 那一行文案单独一档（它比小字大一点，是「标题感」）
++    val excerptCaptionSizeSp: Float = 10f,
++    // 正文字号与行距（sp）：正文是全篇最大的一块，单独给两个滑块
++    val excerptBodySizeSp: Float = 13.5f,
++    val excerptBodyLineSp: Float = 24f,
++
 +    // 日期 / 底部小字的颜色
 +    val excerptDimColor: Long = 0xFF8A8A96,
 +    // 正文字体：默认宋体（摘录感），也可以跟随聊天正文字体
@@ -3977,7 +3990,7 @@ index 0000000..ff528f6
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt
 new file mode 100644
-index 0000000..f9e2955
+index 0000000..1501dc1
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/components/excerpt/ExcerptCard.kt
 @@ -0,0 +1,304 @@
@@ -4038,19 +4051,10 @@ index 0000000..f9e2955
 +/* ── 版式（全部用 dp/sp，任何屏幕上比例都一致） ── */
 +private val MARGIN = 30.dp
 +private val TOP_PAD = 34.dp
-+private val DATE_SIZE = 8.5.sp
 +private val DATE_RULE_GAP = 15.dp
 +private val DATE_RULE_LEN = 36.dp
 +private val BODY_TOP_GAP = 40.dp
-+private val BODY_SIZE = 13.5.sp
-+private val BODY_LINE = 24.sp
-+private val CAPTION_GAP = 22.dp
-+private val CAPTION_SIZE = 10.sp
-+private val SIGNATURE_GAP = 20.dp
-+private val SIGNATURE_SIZE = 8.sp
-+private val RULE_GAP = 34.dp
 +private val FOOTER_GAP = 12.dp
-+private val FOOTER_SIZE = 8.sp
 +private val BOTTOM_PAD = 26.dp
 +private val FLOWER_SIZE = 104.dp
 +
@@ -4091,6 +4095,15 @@ index 0000000..f9e2955
 +    val margin = MARGIN.toPx()
 +    val contentWidth = (width - margin * 2).roundToInt().coerceAtLeast(1)
 +
++    // 字号和间距全部来自设置，拖滑块预览会跟着变
++    val bodySize = display.excerptBodySizeSp.coerceIn(10f, 24f).sp
++    val bodyLine = display.excerptBodyLineSp.coerceIn(14f, 48f).sp
++    val smallSize = display.excerptSmallSizeSp.coerceIn(6f, 20f).sp
++    val captionSize = display.excerptCaptionSizeSp.coerceIn(7f, 24f).sp
++    val captionGap = display.excerptCaptionGapDp.coerceIn(0f, 80f).dp.toPx()
++    val signatureGap = display.excerptSignatureGapDp.coerceIn(0f, 60f).dp.toPx()
++    val ruleGap = display.excerptRuleGapDp.coerceIn(0f, 80f).dp.toPx()
++
 +    fun small(text: String, size: TextUnit, color: Color): TextLayoutResult? =
 +        text.takeIf { it.isNotBlank() }?.let {
 +            measurer.measure(
@@ -4106,36 +4119,36 @@ index 0000000..f9e2955
 +    val body = measurer.measure(
 +        text = AnnotatedString(data.text),
 +        style = TextStyle(
-+            fontSize = BODY_SIZE,
-+            lineHeight = BODY_LINE,
++            fontSize = bodySize,
++            lineHeight = bodyLine,
 +            fontFamily = fontFamily,
 +            color = textColor,
 +        ),
 +        constraints = Constraints(maxWidth = contentWidth),
 +    )
 +
-+    val date = small(data.date, DATE_SIZE, dimColor)
-+    val caption = small(data.caption, CAPTION_SIZE, textColor)
-+    val signature = small(data.signature, SIGNATURE_SIZE, dimColor)
-+    val footer = small(display.excerptFooterText, FOOTER_SIZE, dimColor.copy(alpha = 0.85f))
++    val date = small(data.date, smallSize, dimColor)
++    val caption = small(data.caption, captionSize, textColor)
++    val signature = small(data.signature, smallSize, dimColor)
++    val footer = small(display.excerptFooterText, smallSize, dimColor.copy(alpha = 0.85f))
 +
 +    val dateY = TOP_PAD.toPx()
 +    val dateRuleY = dateY + DATE_RULE_GAP.toPx()
 +    val bodyY = dateRuleY + BODY_TOP_GAP.toPx()
 +
 +    var y = bodyY + body.size.height.toFloat()
-+    val captionY = y + CAPTION_GAP.toPx()
++    val captionY = y + captionGap
 +    if (caption != null) {
-+        y = captionY + caption.size.height.toFloat() + SIGNATURE_GAP.toPx()
++        y = captionY + caption.size.height.toFloat() + signatureGap
 +    } else if (signature != null) {
 +        // 没有文案时，署名直接跟在正文后面，别留一段空
-+        y = y + CAPTION_GAP.toPx()
++        y = y + captionGap
 +    }
 +
 +    val signatureY = y
 +    y += (signature?.size?.height ?: 0).toFloat()
 +
-+    val ruleY = y + RULE_GAP.toPx()
++    val ruleY = y + ruleGap
 +    val footerY = ruleY + FOOTER_GAP.toPx()
 +    val height = footerY + (footer?.size?.height ?: 0).toFloat() + BOTTOM_PAD.toPx()
 +
@@ -9649,10 +9662,10 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..39da1b0
+index 0000000..36844ac
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,306 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
 +import android.content.ContentValues
@@ -9745,6 +9758,10 @@ index 0000000..39da1b0
 +    var body by remember {
 +        mutableStateOf(TextFieldValue(initialText, selection = TextRange(initialText.length)))
 +    }
++    // 默认只读：能长按选字，但**不弹键盘、也不会自己滚动**。
++    // 之前一进来就是可编辑输入框，点一下键盘弹出来，输入框又去追光标，
++    // 整页就"咻"地跳走 —— 这个开关就是为那个准备的。
++    var editing by remember { mutableStateOf(false) }
 +    var caption by remember {
 +        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultText else "")
 +    }
@@ -9810,6 +9827,7 @@ index 0000000..39da1b0
 +                                BasicTextField(
 +                                    value = body,
 +                                    onValueChange = { body = it },
++                                    readOnly = !editing,
 +                                    textStyle = TextStyle(
 +                                        fontSize = 14.sp,
 +                                        lineHeight = 22.sp,
@@ -9838,6 +9856,9 @@ index 0000000..39da1b0
 +                                            body = TextFieldValue("", selection = TextRange(0))
 +                                        },
 +                                    ) { Text("清空") }
++                                    TextButton(onClick = { editing = !editing }) {
++                                        Text(if (editing) "完成" else "编辑")
++                                    }
 +                                }
 +                            }
 +                        },
@@ -11015,10 +11036,10 @@ index 0000000..f711850
 +}
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingExcerptPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingExcerptPage.kt
 new file mode 100644
-index 0000000..f0d1da3
+index 0000000..d5c9b47
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingExcerptPage.kt
-@@ -0,0 +1,454 @@
+@@ -0,0 +1,560 @@
 +package me.rerere.rikkahub.ui.pages.setting
 +
 +import androidx.compose.foundation.background
@@ -11065,6 +11086,7 @@ index 0000000..f0d1da3
 +import me.rerere.rikkahub.ui.components.excerpt.ExcerptData
 +import me.rerere.rikkahub.ui.components.nav.BackButton
 +import me.rerere.rikkahub.ui.components.ui.CardGroup
++import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 +import me.rerere.rikkahub.ui.components.ui.ColorPickerDialog
 +import me.rerere.rikkahub.ui.components.ui.pushRecentColor
 +import me.rerere.rikkahub.ui.theme.CustomColors
@@ -11208,6 +11230,78 @@ index 0000000..f0d1da3
 +                                )
 +                            }
 +                        },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("字号") },
++                ) {
++                    sliderItem(
++                        label = "正文",
++                        value = display.excerptBodySizeSp.coerceIn(10f, 24f),
++                        range = 10f..24f,
++                        steps = 27,
++                        suffix = "sp",
++                        onValueChange = { update(display.copy(excerptBodySizeSp = it.roundToInt().toFloat())) },
++                    )
++                    sliderItem(
++                        label = "正文行距",
++                        value = display.excerptBodyLineSp.coerceIn(14f, 48f),
++                        range = 14f..48f,
++                        steps = 33,
++                        suffix = "sp",
++                        onValueChange = { update(display.copy(excerptBodyLineSp = it.roundToInt().toFloat())) },
++                    )
++                    sliderItem(
++                        label = "文案",
++                        value = display.excerptCaptionSizeSp.coerceIn(7f, 24f),
++                        range = 7f..24f,
++                        steps = 33,
++                        suffix = "sp",
++                        onValueChange = { update(display.copy(excerptCaptionSizeSp = it.roundToInt().toFloat())) },
++                    )
++                    sliderItem(
++                        label = "小字（日期·署名·底部）",
++                        value = display.excerptSmallSizeSp.coerceIn(6f, 20f),
++                        range = 6f..20f,
++                        steps = 27,
++                        suffix = "sp",
++                        onValueChange = { update(display.copy(excerptSmallSizeSp = (it * 2).roundToInt() / 2f)) },
++                    )
++                }
++            }
++
++            item {
++                CardGroup(
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                    title = { Text("间距") },
++                ) {
++                    sliderItem(
++                        label = "正文 → 文案",
++                        value = display.excerptCaptionGapDp.coerceIn(0f, 80f),
++                        range = 0f..80f,
++                        steps = 39,
++                        suffix = "dp",
++                        onValueChange = { update(display.copy(excerptCaptionGapDp = (it / 2).roundToInt() * 2f)) },
++                    )
++                    sliderItem(
++                        label = "文案 → 署名",
++                        value = display.excerptSignatureGapDp.coerceIn(0f, 60f),
++                        range = 0f..60f,
++                        steps = 29,
++                        suffix = "dp",
++                        onValueChange = { update(display.copy(excerptSignatureGapDp = (it / 2).roundToInt() * 2f)) },
++                    )
++                    sliderItem(
++                        label = "署名 → 底线",
++                        value = display.excerptRuleGapDp.coerceIn(0f, 80f),
++                        range = 0f..80f,
++                        steps = 39,
++                        suffix = "dp",
++                        onValueChange = { update(display.copy(excerptRuleGapDp = (it / 2).roundToInt() * 2f)) },
 +                    )
 +                }
 +            }
@@ -11425,6 +11519,39 @@ index 0000000..f0d1da3
 +            },
 +        )
 +    }
++}
++
++/** 一个「标题 + 滑块 + 数值」的行，塞进 CardGroup 的 item 里 */
++private fun CardGroupScope.sliderItem(
++    label: String,
++    value: Float,
++    range: ClosedFloatingPointRange<Float>,
++    steps: Int,
++    suffix: String,
++    onValueChange: (Float) -> Unit,
++) {
++    item(
++        headlineContent = { Text(label) },
++        supportingContent = {
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.spacedBy(8.dp),
++            ) {
++                Slider(
++                    value = value,
++                    onValueChange = onValueChange,
++                    valueRange = range,
++                    steps = steps,
++                    modifier = Modifier.weight(1f),
++                )
++                Text(
++                    text = if (suffix == "sp") "${(value * 10).roundToInt() / 10f} $suffix"
++                    else "${value.roundToInt()} $suffix"
++                )
++            }
++        },
++    )
 +}
 +
 +/** 当前色块 + 「选颜色」 */
