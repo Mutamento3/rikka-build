@@ -9662,10 +9662,10 @@ index 370fcc5..2901a13 100644
      }
 diff --git a/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
 new file mode 100644
-index 0000000..d5bed6c
+index 0000000..0fa22d8
 --- /dev/null
 +++ b/app/src/main/java/me/rerere/rikkahub/ui/pages/excerpt/ExcerptEditorPage.kt
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,291 @@
 +package me.rerere.rikkahub.ui.pages.excerpt
 +
 +import android.content.ContentValues
@@ -9673,6 +9673,7 @@ index 0000000..d5bed6c
 +import android.graphics.Bitmap
 +import android.os.Build
 +import android.provider.MediaStore
++import androidx.compose.foundation.ExperimentalFoundationApi
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Row
@@ -9680,7 +9681,8 @@ index 0000000..d5bed6c
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
 +import androidx.compose.foundation.rememberScrollState
-+import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.foundation.text.selection.Selection
++import androidx.compose.foundation.text.selection.SelectionContainer
 +import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.Button
 +import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -9704,9 +9706,7 @@ index 0000000..d5bed6c
 +import androidx.compose.ui.input.nestedscroll.nestedScroll
 +import androidx.compose.ui.platform.LocalContext
 +import androidx.compose.ui.platform.LocalDensity
-+import androidx.compose.ui.text.TextRange
 +import androidx.compose.ui.text.TextStyle
-+import androidx.compose.ui.text.input.TextFieldValue
 +import androidx.compose.ui.text.rememberTextMeasurer
 +import androidx.compose.ui.unit.dp
 +import androidx.compose.ui.unit.sp
@@ -9731,20 +9731,19 @@ index 0000000..d5bed6c
 +import me.rerere.rikkahub.ui.components.ui.CardGroup
 +import me.rerere.rikkahub.ui.context.LocalToaster
 +import me.rerere.rikkahub.ui.theme.CustomColors
-+import me.rerere.rikkahub.utils.plus
 +import org.koin.compose.koinInject
 +
 +/**
 + * 书摘生成页。
 + *
-+ * 进来时整条回复都在正文框里：
-+ * - **默认只读**：能长按拖选、能复制，但**不弹键盘**；
-+ * - 点「编辑」才开始打字改，改完点「完成」。
++ * 正文是**纯显示**的（不是输入框）：
++ * - 长按能拖选，但不会弹键盘，也不会请求滚动 —— 所以不会跳；
++ * - 选区由我们自己接管（SelectionContainer 的 selection / onSelectionChange），
++ *   所以「只用选中的」照样能拿到你选的那几个字。
 + *
-+ * 为什么整页不是长列表：输入框一旦被点会请求「把自己滚进屏幕」，
-+ * 而长列表会把它整个滚到位 —— 输入框占好几屏，一滚就过头，看着就是猛跳。
-+ * 换成普通滚动栏之后，这个请求只会微调一点点，不会甩出去。
++ * 下面那三个框（文案 / 署名 / 日期）只有一行高，点它顶多轻微动一下，不会甩出去。
 + */
++@OptIn(ExperimentalFoundationApi::class)
 +@Composable
 +fun ExcerptEditorPage(initialText: String) {
 +    val settingsStore = koinInject<SettingsStore>()
@@ -9755,10 +9754,9 @@ index 0000000..d5bed6c
 +    val toaster = LocalToaster.current
 +    val scope = rememberCoroutineScope()
 +
-+    var body by remember {
-+        mutableStateOf(TextFieldValue(initialText, selection = TextRange(initialText.length)))
-+    }
-+    var editing by remember { mutableStateOf(false) }
++    var body by remember { mutableStateOf(initialText) }
++    // 自己接管选区：只读文字照样能拿到「选了第几个字到第几个字」
++    var selection by remember { mutableStateOf<Selection?>(null) }
 +    var caption by remember {
 +        mutableStateOf(if (display.excerptUseDefaults) display.excerptDefaultText else "")
 +    }
@@ -9769,8 +9767,14 @@ index 0000000..d5bed6c
 +        mutableStateOf(SimpleDateFormat("yyyy · MM · dd", Locale.getDefault()).format(Date()))
 +    }
 +
++    val picked = selection?.let {
++        val a = it.start.offset.coerceIn(0, body.length)
++        val b = it.end.offset.coerceIn(0, body.length)
++        if (a == b) null else body.substring(minOf(a, b), maxOf(a, b))
++    }
++
 +    val preview = ExcerptData(
-+        text = body.text.ifBlank { " " },
++        text = body.ifBlank { " " },
 +        caption = caption.trim(),
 +        signature = signature.trim(),
 +        date = date.trim(),
@@ -9814,43 +9818,36 @@ index 0000000..d5bed6c
 +                title = { Text("正文") },
 +            ) {
 +                item(
-+                    headlineContent = {
-+                        Text(if (editing) "现在可以打字改" else "长按可以拖选文字")
-+                    },
++                    headlineContent = { Text("长按可以拖选文字") },
 +                    supportingContent = {
 +                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-+                            BasicTextField(
-+                                value = body,
-+                                onValueChange = { body = it },
-+                                readOnly = !editing,
-+                                textStyle = TextStyle(
-+                                    fontSize = 14.sp,
-+                                    lineHeight = 22.sp,
-+                                    color = MaterialTheme.colorScheme.onSurface,
-+                                ),
-+                                modifier = Modifier
-+                                    .fillMaxWidth()
-+                                    .padding(vertical = 4.dp),
-+                            )
++                            SelectionContainer(
++                                selection = selection,
++                                onSelectionChange = { selection = it },
++                            ) {
++                                Text(
++                                    text = body,
++                                    style = TextStyle(
++                                        fontSize = 14.sp,
++                                        lineHeight = 22.sp,
++                                        color = MaterialTheme.colorScheme.onSurface,
++                                    ),
++                                    modifier = Modifier
++                                        .fillMaxWidth()
++                                        .padding(vertical = 4.dp),
++                                )
++                            }
 +                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-+                                TextButton(onClick = { editing = !editing }) {
-+                                    Text(if (editing) "完成" else "编辑")
-+                                }
 +                                TextButton(
-+                                    enabled = !body.selection.collapsed,
++                                    enabled = picked != null,
 +                                    onClick = {
-+                                        val sel = body.selection
-+                                        if (!sel.collapsed) {
-+                                            val picked = body.text.substring(
-+                                                sel.min.coerceIn(0, body.text.length),
-+                                                sel.max.coerceIn(0, body.text.length),
-+                                            )
-+                                            body = TextFieldValue(picked, selection = TextRange(picked.length))
-+                                        }
++                                        picked?.let { body = it }
++                                        selection = null
 +                                    },
 +                                ) { Text("只用选中的") }
 +                                TextButton(onClick = {
-+                                    body = TextFieldValue("", selection = TextRange(0))
++                                    body = ""
++                                    selection = null
 +                                }) { Text("清空") }
 +                            }
 +                        }
